@@ -5,7 +5,11 @@ Claude Code では pstack のスキルを `/pstack:<name>` と書く。
 
 ## 1. 要件定義
 
-pstack に要件定義専用のプレイブックはないので、以下のスキルで要件を固める。
+まず `/grill-me <ざっくりした説明>` で要件を固める。
+grill-me は pstack の reframe を実行してから、質問攻めにして `docs/requirements.md` に書き出す。
+`docs/requirements.md` があれば、`/grill-me` だけで続きから再開できる。
+
+ほかに使えるスキル：
 
 | スキル | 使う場面 |
 |---|---|
@@ -17,7 +21,7 @@ pstack に要件定義専用のプレイブックはないので、以下のス�
 
 ## 2. 設計
 
-固めた要件を `/pstack:poteto-mode` に渡し、「計画だけ、実装はしない」と伝えて multi-phase plan プレイブックを使う。
+`docs/requirements.md` を `/pstack:sharpen` で依頼文にしてから `/pstack:poteto-mode` に渡し、「計画だけ、実装はしない」と伝えて multi-phase plan プレイブックを使う。
 
 ```
 /pstack:poteto-mode <要件>。これをPR単位のマルチフェーズ計画にして。実装はまだしないで。
