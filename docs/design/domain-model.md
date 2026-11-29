@@ -1,0 +1,282 @@
+# ドメインモデル
+
+motteru v1 の型、不変条件、モジュール構成を書く。要件は [requirements.md](../requirements.md)、画面の操作との対応は [screen-operations.md](screen-operations.md)、技術の選定は [ADR 0001](../adr/0001-tech-stack-and-hosting.md)、在庫の正と同時更新は [ADR 0002](../adr/0002-stock-source-of-truth-and-concurrency.md) にある。
+
+実装に合わせてこのファイルを直す。
+
+## 決めたことの要約
+
+- 在庫の数の正は在庫ロットの残り個数とする。増減イベントは、同じトランザクションで書く記録とする。
+- 増減の操作は「1つ減らす」のような差分で送る。「1にする」のような絶対値では送らない。
+- 個数が負にならないことは、DB の `CHECK (remaining >= 0)` で守る。
+- 世帯の ID はクライアントから受け取らない。サーバーがセッションとメンバーシップから決める。
+- 必需品かどうかは `minQuantity` が `null` でないことで表す。別のフラグは持たない。
+
+## 型
+
+TypeScript で書く。ID と日付は、取り違えないようにブランド型にする。外から来たデータ（リクエスト、DB の行、AI の応答）は、境界で zod で解析してからこの型にする。
+
+```ts
+type Brand<T, B> = T & { readonly __brand: B }
+
+type UserId = Brand<string, 'UserId'>
+type HouseholdId = Brand<string, 'HouseholdId'>
+type ItemId = Brand<string, 'ItemId'>
+type LotId = Brand<string, 'LotId'>
+// ほかの ID も同じ形。値はランダムな UUID で、連番にしない
+
+type Instant = Brand<string, 'Instant'>      // ISO 8601 の UTC 時刻
+type LocalDate = Brand<string, 'LocalDate'>  // 'YYYY-MM-DD'。世帯のタイムゾーン（v1 は Asia/Tokyo）の日付
+type Count = Brand<number, 'Count'>          // 0 以上の整数
+type PositiveCount = Brand<number, 'PositiveCount'> // 1 以上の整数
+```
+
+### ユーザーとログイン手段
+
+ユーザーとログイン手段を分ける。Apple ログインは、`provider` に `'apple'` の行を足すだけで入る。
+
+```ts
+type User = {
+	id: UserId
+	displayName: string
+	createdAt: Instant
+}
+
+type Identity = {
+	id: IdentityId
+	userId: UserId
+	provider: 'google' | 'apple'
+	subject: string          // プロバイダの sub。(provider, subject) で一意
+	email: string | null     // 表示用。ログインの照合には使わない
+	createdAt: Instant
+}
+
+type Session = {
+	tokenHash: string        // トークンそのものは保存しない
+	userId: UserId
+	expiresAt: Instant
+}
+```
+
+### 世帯・メンバー・招待
+
+メンバーシップは世帯とユーザーの多対多の中間表にする。v1 では1人1世帯なので、`membership.user_id` に一意制約をつける。複数の世帯に広げるときは、この制約を外して、セッションに「いま見ている世帯」を足す。
+
+```ts
+type Household = {
+	id: HouseholdId
+	name: string
+	timeZone: 'Asia/Tokyo'
+	createdAt: Instant
+}
+
+type Membership = {
+	householdId: HouseholdId
+	userId: UserId
+	role: 'owner' | 'member'
+	joinedAt: Instant
+}
+
+type Invitation = {
+	id: InvitationId
+	householdId: HouseholdId
+	tokenHash: string
+	createdBy: UserId
+	expiresAt: Instant
+	state:
+		| { kind: 'pending' }
+		| { kind: 'accepted'; by: UserId; at: Instant }
+		| { kind: 'revoked'; at: Instant }
+	// 期限切れは expiresAt と今の時刻から決める。状態としては持たない
+}
+```
+
+招待リンクは1回だけ使えて、7日で切れる（仮決め）。家族が2人以上いれば、人数分つくる。
+
+### カテゴリ・店・品目
+
+```ts
+type Category = {
+	id: CategoryId
+	householdId: HouseholdId
+	name: string
+	sortOrder: number
+}
+// 世帯を作るとき「生鮮食品・調味料・その他食材・日用品」を入れる
+
+type Store = {
+	id: StoreId
+	householdId: HouseholdId
+	name: string
+	sortOrder: number
+}
+
+type Item = {
+	id: ItemId
+	householdId: HouseholdId
+	name: string
+	unit: string                 // 本・個・パック・袋など。表示にだけ使う
+	categoryId: CategoryId
+	usualStoreId: StoreId | null // null は「店未設定」
+	minQuantity: PositiveCount | null // null なら必需品ではない
+	barcode: string | null       // v1 では画面に出さない。世帯の中で一意
+	createdAt: Instant
+	updatedAt: Instant
+	archivedAt: Instant | null   // 消すときはアーカイブする。イベントから参照されるため
+}
+```
+
+期限の推定に使う列（品目ごとの目安日数など）は、AI の評価 PR の結果で足すかどうかを決める。
+
+### 在庫ロットと増減イベント
+
+```ts
+type Lot = {
+	id: LotId
+	householdId: HouseholdId
+	itemId: ItemId
+	initialQuantity: PositiveCount
+	remaining: Count             // CHECK (remaining >= 0)
+	expiresOn: LocalDate | null  // null は「期限なし」
+	purchasedOn: LocalDate
+	createdAt: Instant
+}
+
+type StockEvent = {
+	id: StockEventId
+	householdId: HouseholdId
+	actorUserId: UserId
+	requestId: string            // クライアントが作る UUID。(householdId, requestId) で一意
+	source: 'manual' | 'shopping' | 'text' | 'voice' | 'receipt'
+	createdAt: Instant
+	lines: StockEventLine[]      // 1行以上
+}
+
+type StockEventLine = {
+	eventId: StockEventId
+	itemId: ItemId
+	lotId: LotId
+	delta: number                // 0 ではない整数。+ は増、- は減
+	reason: 'restock' | 'consume' | 'adjust'
+}
+```
+
+品目の今の個数は `remaining` の合計から求める。品目に個数の列は持たない。
+
+### 買い物リスト
+
+買い物リストの項目は、必ず品目を指す。未登録のものをリストに入れるときは、先に品目を作る。こうすると、店ごとの表示は `item.usualStoreId` だけで決まる。
+
+```ts
+type ShoppingListEntry = {
+	id: ShoppingListEntryId
+	householdId: HouseholdId
+	itemId: ItemId
+	quantity: PositiveCount
+	addedBy: UserId
+	addedAt: Instant
+	state:
+		| { kind: 'open' }
+		| { kind: 'bought'; at: Instant; eventId: StockEventId | null }
+	// リストから外すときは行を消す
+}
+```
+
+`bought` の項目は、買った日から3日間、取り消し線つきで表示する（仮決め）。レシートの確認画面では、この3日間に `bought` になった項目に「補充済み」の印をつける。
+
+### AI の利用記録
+
+月300円の上限を確かめるために、AI を呼ぶたびに1行書く。入力の文章やレシート画像は保存しない。
+
+```ts
+type AiUsage = {
+	id: AiUsageId
+	householdId: HouseholdId
+	kind: 'text' | 'receipt' | 'transcribe'
+	model: string
+	inputTokens: number
+	outputTokens: number
+	costMicroYen: number         // 呼んだ時点の単価で計算する
+	createdAt: Instant
+}
+```
+
+## 不変条件
+
+| # | 不変条件 | どこで守るか | どう確かめるか |
+|---|---|---|---|
+| I1 | ロットの `remaining` は負にならない | DB の `CHECK (remaining >= 0)`。ドメイン関数 `allocateConsumption` は、合計を超える消費を `insufficient_stock` で拒否する | property-based test。同時に − を送る結合テスト |
+| I2 | − は期限が近いロットから減らす | `allocateConsumption(lots, quantity)` の純粋関数。並び順は `expiresOn` の昇順（null は最後）、次に `purchasedOn`、次に `createdAt` | property-based test |
+| I3 | 在庫の数の正はロット。イベントはロットの変更と同じ D1 batch で書く | ドメイン関数が「ロットの変更」と「イベントの行」を1つの値で返し、リポジトリが1つの batch で書く | 品目ごとに `sum(delta) == sum(remaining)` を確かめるテストと、`scripts/check-ledger.ts` |
+| I4 | 同じ操作を2回送っても1回分しか反映しない | `stock_event (household_id, request_id)` の一意制約 | 同じ `requestId` を2回送る結合テスト |
+| I5 | 別の世帯のデータは見えず、変えられない | 世帯のデータを持つ表すべてに `household_id` を持たせる。複合外部キー `(household_id, item_id)` で、別の世帯の品目を指せないようにする。サーバーは世帯 ID をセッションから決め、リポジトリは `HouseholdScope` を受け取る関数だけを公開する | ルート一覧からテストを生成し、別の世帯のユーザーで全ルートを叩いて 404 を確かめる |
+| I6 | v1 では1人1世帯 | `membership.user_id` の一意制約 | 2つ目の世帯の招待を受けると拒否されるテスト |
+| I7 | 1つの品目に、未購入のリスト項目は1つまで | `shopping_list_entry (household_id, item_id) WHERE state = 'open'` の部分一意インデックス。追加はすでにあれば何もしない | 2回追加しても1件のテスト |
+| I8 | バーコードは世帯の中で一意 | `item (household_id, barcode) WHERE barcode IS NOT NULL` の部分一意インデックス | スキーマのテスト |
+| I9 | 招待は1回だけ、期限内だけ使える | 受けるときに `state = 'pending' AND expires_at > now` を条件にした UPDATE | 期限切れ、使用済み、取り消し済みの各テスト |
+
+### 2人が同時に更新したとき
+
+詳しくは [ADR 0002](../adr/0002-stock-source-of-truth-and-concurrency.md) に書いた。要点は次のとおり。
+
+- 個数の増減は差分で送る。A と B が同時に − を押すと、両方とも反映して2つ減る。これは2人が実際に1つずつ使ったときの結果と同じになる。
+- サーバーは、ロットを読み、`allocateConsumption` で割り当て、`UPDATE lot SET remaining = remaining - ?` を batch で書く。読んでから書くまでのあいだに相手が先に減らして `CHECK` に違反したら、batch は全体が取り消される。サーバーは読み直して3回まで再試行し、それでも足りなければ `insufficient_stock` を返す。
+- 品目の名前、カテゴリ、最低数などの編集は、後から書いたほうが勝つ。家族の数人で使う前提では、これで足りると判断した（推測）。
+- 画面は、操作のあとと、タブを開き直したときに読み直す。v1 ではリアルタイムの同期は作らない。
+
+## コマンド
+
+画面の操作は、すべて次のどれかのコマンドになる。コマンドはサーバーのドメイン層にあり、1つのコマンドが1つの D1 batch になる。
+
+| コマンド | 入力 | 変わるデータ | イベント |
+|---|---|---|---|
+| `createHousehold` | 世帯名 | Household、Membership(owner)、初期カテゴリ4件 | なし |
+| `createInvitation` | なし | Invitation(pending) | なし |
+| `acceptInvitation` | トークン | Invitation(accepted)、Membership(member) | なし |
+| `createItem` / `updateItem` / `archiveItem` | 品目の項目 | Item | なし |
+| `createCategory` / `renameCategory` / `deleteCategory` | 名前、移し先のカテゴリ | Category。消すときは品目を移し先に移す | なし |
+| `createStore` / `renameStore` / `deleteStore` | 名前 | Store。消すときは品目の `usualStoreId` を null にする | なし |
+| `restock` | 品目、個数、期限、購入日、source | Lot を1つ追加する。同じ品目の open なリスト項目を bought にする | `restock` の行を1つ |
+| `consume` | 品目、`{ quantity }` か `{ all: true }`、source | 期限が近いロットから `remaining` を減らす | 減らしたロットごとに `consume` の行 |
+| `adjustLot` | ロット、新しい残り個数と期限 | Lot | 個数が変わったときだけ `adjust` の行 |
+| `addToShoppingList` | 品目の一覧、個数 | ShoppingListEntry(open)。すでにあれば何もしない | なし |
+| `removeFromShoppingList` | 項目 | ShoppingListEntry を消す | なし |
+| `checkShoppingEntry` | 項目、個数、期限 | `restock` と同じ。項目を bought にする | `restock` の行を1つ（source は `shopping`） |
+| `applyProposal` | 確認画面で直したあとの案（新しい品目、補充、消費、リスト追加、外す項目） | 上のコマンドを1つの batch にまとめたもの | 補充と消費をまとめて1つのイベント |
+
+`restock` のリスト連動は、文章入力・音声・レシートで同じに動く。要件はレシートについて書いているが、モックの確認画面では文章入力でも「買い物リストの『卵』を買ったにします」と出しているため、そろえた。
+
+AI の案そのもの（確認画面で直している途中の内容）はサーバーに保存しない。クライアントが持ち、「反映」で `applyProposal` に送る。
+
+### 求める値（保存しない）
+
+| 値 | 求め方 |
+|---|---|
+| 品目の個数 | `sum(lot.remaining)` |
+| 品目のいちばん近い期限 | `remaining > 0` のロットの `min(expiresOn)` |
+| 期限が近いもの | `remaining > 0` かつ `expiresOn <= 今日 + 3日` のロット（3日は仮決め） |
+| 最低数を下回った必需品 | `minQuantity != null` かつ 個数 `< minQuantity` |
+| リストに追加済み | 同じ品目の open なリスト項目がある |
+
+## モジュール構成
+
+1つのリポジトリ、1つの package にする。Worker と SPA は、`@cloudflare/vite-plugin` で1つの Worker にまとめてデプロイする。
+
+```
+src/shared/        型、zod スキーマ、ドメインの純粋関数（allocateConsumption など）。サーバーとブラウザの両方が import する
+src/server/        Hono の Worker
+  auth/            Google OIDC、セッション
+  db/schema.ts     Drizzle のスキーマ。DB の行の型はここから導く
+  db/repo/         HouseholdScope を受け取るリポジトリ関数
+  commands/        上の表のコマンド
+  routes/          HTTP のルート。入力を zod で解析してコマンドを呼ぶだけにする
+  ai/              外部の AI API の呼び出し（AI の PR で作る）
+src/web/           React の SPA
+  screens/         モックの画面ごとに1つ
+migrations/        drizzle-kit が出す SQL
+e2e/               Playwright
+eval/              AI の評価スクリプト。実データは .gitignore に入れる
+scripts/           probe.ts（速さと D1 の読み取り行数）、check-ledger.ts（I3 の確認）
+```
+
+ドメインの判断は `src/shared` と `src/server/commands` に集める。`routes` と `screens` には、条件分岐でドメインの判断を書かない。
