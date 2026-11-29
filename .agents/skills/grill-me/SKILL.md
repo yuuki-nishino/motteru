@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: "ざっくりした説明から要件を固める。pstack の reframe を実行してから、ユーザーを質問攻めにして docs/requirements.md に書き出す。Use for /grill-me."
+description: "ざっくりした説明から要件を固める。pstack の reframe を実行してから、ユーザーを質問攻めにして docs/requirements.md に書き出す。Use for /grill-me (Claude Code) or $grill-me (Codex)."
 disable-model-invocation: true
 ---
 
@@ -10,17 +10,19 @@ disable-model-invocation: true
 
 ## 1. reframe
 
-pstack の reframe スキルを読んで、そのとおりに実行する。場所は次のコマンドで探す。複数あれば一番新しいバージョンを使う。
+pstack の reframe スキルを読んで、そのとおりに実行する。場所は次のコマンドで探す。Claude Code ではプラグインのキャッシュ、Codex では `~/.agents/skills` に置いた pstack が見つかる。複数あれば一番新しいバージョンを使う。
 
 ```
-find ~/.claude/plugins -path '*pstack*/skills/reframe/SKILL.md' -not -path '*/marketplaces/*'
+find -L ~/.claude/plugins ~/.agents/skills -path '*/reframe/SKILL.md' -not -path '*/marketplaces/*' 2>/dev/null
 ```
+
+見つからなければ、AGENTS.md の「Codex の準備」に従って pstack を入れるようユーザーに伝えて止まる。
 
 reframe の結果のうち、「抜けている点」と「書き直した説明」を手順2の出発点にする。
 
 ## 2. 質問攻め
 
-AskUserQuestion で、一度に1〜3問ずつ聞く。各問には選択肢を2〜4個つける。おすすめの選択肢は先頭に置き、ラベルに「(Recommended)」をつける。前の答えによって次に聞くことが変わるので、まとめて全部聞かない。
+一度に1〜3問ずつ聞く。AskUserQuestion などの質問ツールがあれば使う。なければ、選択肢に番号をつけてチャットに書き、番号か自由記述で答えてもらう。各問には選択肢を2〜4個つける。おすすめの選択肢は先頭に置き、ラベルに「(Recommended)」をつける。前の答えによって次に聞くことが変わるので、まとめて全部聞かない。
 
 次の範囲を、上から順に聞く。答えから明らかなことは聞かない。
 
@@ -66,4 +68,4 @@ AskUserQuestion で、一度に1〜3問ずつ聞く。各問には選択肢を2�
 
 ## 4. 終わり
 
-「未決」が空になったら終わる。最後に要件の要約を5行以内で返す。次は `/pstack:sharpen` に `docs/requirements.md` を渡して依頼文にし、`/pstack:poteto-mode` で計画を作るよう案内する。
+「未決」が空になったら終わる。最後に要件の要約を5行以内で返す。次は sharpen に `docs/requirements.md` を渡して依頼文にし、poteto-mode で計画を作るよう案内する。コマンドの書き方は AGENTS.md の表に従う。
