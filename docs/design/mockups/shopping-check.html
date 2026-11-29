@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>買った → 補充の確認 | motteru モック</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#1F6F5C}a:hover{color:#164F42}
+.scr{width:390px;height:844px;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(30,30,28,.45);color:#1E1E1C;font-family:'Noto Sans JP',system-ui,sans-serif;font-size:15px;position:relative;overflow:hidden}
+.sheet{background:#fff;border-radius:20px 20px 0 0;padding:12px 16px 32px;display:flex;flex-direction:column;gap:18px}
+.grab{width:40px;height:5px;border-radius:3px;background:#D6D4CC;align-self:center}
+.sheet h1{margin:0;font-size:18px;font-weight:700}
+.sub{font-size:12px;color:#6B6A64}
+.fld{display:flex;flex-direction:column;gap:8px}
+.lbl{font-size:13px;font-weight:700;color:#5E5D58;display:flex;align-items:center;gap:6px}
+.ai{font-size:11px;font-weight:700;color:#1D4E89;background:#E3EEF9;border-radius:6px;padding:1px 6px}
+.step{display:flex;align-items:center;gap:12px}
+.sbtn{width:52px;height:52px;border-radius:12px;border:1px solid #D6D4CC;background:#fff;font:inherit;font-size:22px;color:#1E1E1C}
+.val{font-size:24px;font-weight:700;min-width:96px;text-align:center}
+input[type=date]{min-height:52px;border:1px solid #D6D4CC;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;color:#1E1E1C;background:#fff}
+.acts{display:flex;gap:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 14px;border-radius:12px;border:1px solid #D6D4CC;background:#fff;color:#1E1E1C;font:inherit;font-size:15px;font-weight:600;text-decoration:none;flex:1}
+.btn.pri{background:#1F6F5C;border-color:#1F6F5C;color:#fff;flex:2}
+body{background:#D9D8D3;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px 0;font-family:'Noto Sans JP',system-ui,sans-serif}
+.mock-nav{font-size:13px}
+.scr{box-shadow:0 8px 32px rgba(0,0,0,.18);border-radius:24px}
+</style>
+</head>
+<body>
+<a class="mock-nav" href="index.html">← 画面一覧</a>
+<div class="scr">
+  <div class="sheet">
+    <span class="grab"></span>
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <h1>卵 を補充</h1>
+      <span class="sub">スーパーA・買い物リストから</span>
+    </div>
+    <div class="fld">
+      <span class="lbl">買った数</span>
+      <div class="step"><button class="sbtn" type="button" aria-label="減らす">−</button><span class="val">1パック</span><button class="sbtn" type="button" aria-label="増やす">＋</button></div>
+    </div>
+    <label class="fld">
+      <span class="lbl">期限<span class="ai">AI推定</span></span>
+      <input type="date" value="2026-12-13">
+      <span class="sub">パッケージの日付と違えば直してください。あとで在庫から直すこともできます</span>
+    </label>
+    <div class="acts">
+      <a class="btn" href="shopping.html">やめる</a>
+      <a class="btn pri" href="shopping.html">補充する</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

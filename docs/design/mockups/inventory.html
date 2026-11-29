@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在庫一覧 | motteru モック</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#1F6F5C}a:hover{color:#164F42}
+.scr{width:390px;height:844px;display:flex;flex-direction:column;background:#F6F5F2;color:#1E1E1C;font-family:'Noto Sans JP',system-ui,sans-serif;font-size:15px;position:relative;overflow:hidden}
+.hd{padding:20px 16px 12px 20px;display:flex;align-items:center;justify-content:space-between}
+.hd h1{margin:0;font-size:22px;font-weight:700}
+.sel{min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border-radius:12px;border:1px solid #D6D4CC;background:#fff;font-size:14px;font-weight:600;color:#1E1E1C;text-decoration:none}
+.body{flex:1;overflow:hidden;padding:0 16px 16px;display:flex;flex-direction:column;gap:12px}
+.card{background:#fff;border-radius:14px;border:1px solid #E4E2DC}
+.row{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;border-top:1px solid #EEEDE8;min-height:58px}
+.row:first-child{border-top:0}
+.nm{flex:1;min-width:0;font-weight:500;display:flex;flex-direction:column;gap:3px;color:inherit;text-decoration:none}
+.sub{font-size:12px;color:#6B6A64;font-weight:400;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pill{font-size:11px;padding:1px 7px;border-radius:999px;background:#FDEBD8;color:#8A3D00;font-weight:700;white-space:nowrap}
+.pill.red{background:#FBE0DD;color:#9B1C12}
+.pill.low{background:#E3EEF9;color:#1D4E89}
+.step{display:flex;align-items:center;flex:0 0 auto}
+.sb{width:44px;height:44px;border:0;background:transparent;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.sb span{width:30px;height:30px;border-radius:15px;border:1px solid #D6D4CC;display:flex;align-items:center;justify-content:center;font-size:18px;color:#1E1E1C;line-height:1}
+.cnt{min-width:52px;text-align:center;font-weight:700;font-size:14px}
+.search{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 14px;background:#fff;border:1px solid #D6D4CC;border-radius:12px}
+.search input{flex:1;border:0;outline:0;font:inherit;background:transparent;color:#1E1E1C}
+.chips{display:flex;gap:8px;flex-wrap:nowrap;overflow:hidden}
+.chip{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #D6D4CC;background:#fff;font:inherit;font-size:13px;color:#1E1E1C;white-space:nowrap}
+.chip.on{background:#1E1E1C;color:#fff;border-color:#1E1E1C}
+.bar{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#5E5D58}
+.bar select{font:inherit;font-size:13px;border:1px solid #D6D4CC;border-radius:8px;padding:6px 8px;background:#fff;color:#1E1E1C}
+.tabs{display:flex;border-top:1px solid #E4E2DC;background:#fff;height:72px;padding-bottom:12px}
+.tabs a{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none;color:#6B6A64;font-size:12px;font-weight:600}
+.tabs a.on{color:#1F6F5C;box-shadow:inset 0 3px 0 #1F6F5C;font-weight:700}
+.fab{position:absolute;right:20px;bottom:92px;width:60px;height:60px;border-radius:30px;background:#1F6F5C;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+body{background:#D9D8D3;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px 0;font-family:'Noto Sans JP',system-ui,sans-serif}
+.mock-nav{font-size:13px}
+.scr{box-shadow:0 8px 32px rgba(0,0,0,.18);border-radius:24px}
+</style>
+</head>
+<body>
+<a class="mock-nav" href="index.html">← 画面一覧</a>
+<div class="scr">
+  <header class="hd"><h1>在庫</h1><a class="sel" href="inventory-select.html">選択</a></header>
+  <main class="body">
+    <label class="search">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6B6A64" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input type="search" placeholder="品目を探す" aria-label="品目を探す">
+    </label>
+    <div class="chips">
+      <button class="chip on" type="button">すべて</button>
+      <button class="chip" type="button">生鮮食品</button>
+      <button class="chip" type="button">調味料</button>
+      <button class="chip" type="button">その他食材</button>
+      <button class="chip" type="button">日用品</button>
+    </div>
+    <div class="bar">
+      <span>12品目</span>
+      <label>並び順 <select><option>期限が近い順</option><option>名前順</option><option>カテゴリ順</option></select></label>
+    </div>
+    <div class="card">
+      <div class="row"><a class="nm" href="item-detail.html">絹豆腐<span class="sub">生鮮食品<span class="pill red">明日まで</span></span></a><div class="step"><button class="sb" type="button" aria-label="絹豆腐を減らす"><span>−</span></button><span class="cnt">1パック</span><button class="sb" type="button" aria-label="絹豆腐を増やす"><span>＋</span></button></div></div>
+      <div class="row"><a class="nm" href="item-detail.html">牛乳<span class="sub">生鮮食品・必需品<span class="pill">あと2日</span></span></a><div class="step"><button class="sb" type="button" aria-label="牛乳を減らす"><span>−</span></button><span class="cnt">2本</span><button class="sb" type="button" aria-label="牛乳を増やす"><span>＋</span></button></div></div>
+      <div class="row"><a class="nm" href="item-detail.html">鶏むね肉<span class="sub">生鮮食品<span class="pill">あと3日</span></span></a><div class="step"><button class="sb" type="button" aria-label="鶏むね肉を減らす"><span>−</span></button><span class="cnt">2パック</span><button class="sb" type="button" aria-label="鶏むね肉を増やす"><span>＋</span></button></div></div>
+      <div class="row"><a class="nm" href="item-detail.html">卵<span class="sub">生鮮食品・必需品<span class="pill low">最低数未満</span></span></a><div class="step"><button class="sb" type="button" aria-label="卵を減らす"><span>−</span></button><span class="cnt">0パック</span><button class="sb" type="button" aria-label="卵を増やす"><span>＋</span></button></div></div>
+      <div class="row"><a class="nm" href="item-detail.html">醤油<span class="sub">調味料・必需品</span></a><div class="step"><button class="sb" type="button" aria-label="醤油を減らす"><span>−</span></button><span class="cnt">1本</span><button class="sb" type="button" aria-label="醤油を増やす"><span>＋</span></button></div></div>
+      <div class="row"><a class="nm" href="item-detail.html">パスタ<span class="sub">その他食材</span></a><div class="step"><button class="sb" type="button" aria-label="パスタを減らす"><span>−</span></button><span class="cnt">3袋</span><button class="sb" type="button" aria-label="パスタを増やす"><span>＋</span></button></div></div>
+      <div class="row"><a class="nm" href="item-detail.html">トイレットペーパー<span class="sub">日用品・必需品<span class="pill low">最低数未満</span></span></a><div class="step"><button class="sb" type="button" aria-label="トイレットペーパーを減らす"><span>−</span></button><span class="cnt">1袋</span><button class="sb" type="button" aria-label="トイレットペーパーを増やす"><span>＋</span></button></div></div>
+    </div>
+  </main>
+  <a class="fab" href="input.html" aria-label="入力"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
+  <nav class="tabs" aria-label="メイン"><a href="home.html">ホーム</a><a href="inventory.html" class="on">在庫</a><a href="shopping.html">買い物</a><a href="settings.html">設定</a></nav>
+</div>
+</body>
+</html>
