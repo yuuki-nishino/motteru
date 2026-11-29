@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>品目の詳細 | motteru モック</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#1F6F5C}a:hover{color:#164F42}
+.scr{width:390px;height:844px;display:flex;flex-direction:column;background:#F6F5F2;color:#1E1E1C;font-family:'Noto Sans JP',system-ui,sans-serif;font-size:15px;position:relative;overflow:hidden}
+.hd{padding:16px 16px 8px;display:flex;align-items:center;gap:8px}
+.hd h1{margin:0;font-size:22px;font-weight:700;flex:1}
+.back{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;text-decoration:none}
+.body{flex:1;overflow:hidden;padding:0 16px 16px;display:flex;flex-direction:column;gap:20px}
+.sec h2{margin:0 0 8px;font-size:13px;font-weight:700;color:#5E5D58}
+.card{background:#fff;border-radius:14px;border:1px solid #E4E2DC}
+.row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid #EEEDE8;min-height:52px}
+.row:first-child{border-top:0}
+.k{flex:1;color:#5E5D58;font-size:14px}
+.v{font-weight:500}
+.sub{font-size:12px;color:#6B6A64;font-weight:400}
+.pill{font-size:12px;padding:3px 8px;border-radius:999px;background:#FDEBD8;color:#8A3D00;font-weight:700;white-space:nowrap}
+.total{display:flex;align-items:center;justify-content:space-between;padding:16px}
+.big{font-size:36px;font-weight:700}
+.step{display:flex;gap:8px}
+.sbtn{width:48px;height:48px;border-radius:12px;border:1px solid #D6D4CC;background:#fff;font:inherit;font-size:22px;color:#1E1E1C}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid #D6D4CC;background:#fff;color:#1E1E1C;font:inherit;font-size:14px;font-weight:600;text-decoration:none;flex:1}
+.btn.pri{background:#1F6F5C;border-color:#1F6F5C;color:#fff}
+.acts{display:flex;gap:8px}
+.tabs{display:flex;border-top:1px solid #E4E2DC;background:#fff;height:72px;padding-bottom:12px}
+.tabs a{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none;color:#6B6A64;font-size:12px;font-weight:600}
+.tabs a.on{color:#1F6F5C;box-shadow:inset 0 3px 0 #1F6F5C;font-weight:700}
+body{background:#D9D8D3;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px 0;font-family:'Noto Sans JP',system-ui,sans-serif}
+.mock-nav{font-size:13px}
+.scr{box-shadow:0 8px 32px rgba(0,0,0,.18);border-radius:24px}
+</style>
+</head>
+<body>
+<a class="mock-nav" href="index.html">← 画面一覧</a>
+<div class="scr">
+  <header class="hd">
+    <a class="back" href="inventory.html" aria-label="在庫一覧に戻る"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1E1C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <h1>牛乳</h1>
+    <button class="btn" type="button" style="flex: 0 0 auto">編集</button>
+  </header>
+  <main class="body">
+    <div class="card total">
+      <div style="display: flex; flex-direction: column"><span class="sub">いまの数</span><span class="big">2<span style="font-size: 18px; font-weight: 500"> 本</span></span></div>
+      <div class="step"><button class="sbtn" type="button" aria-label="1本減らす">−</button><button class="sbtn" type="button" aria-label="1本増やす">＋</button></div>
+    </div>
+
+    <section class="sec">
+      <h2>買ったまとまり（期限が近い順に減る）</h2>
+      <div class="card">
+        <div class="row"><span class="k">11月26日に買った<br><span class="sub">1本</span></span><span class="pill">12月1日まで</span></div>
+        <div class="row"><span class="k">11月29日に買った<br><span class="sub">1本</span></span><span class="v">12月5日まで</span></div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <h2>設定</h2>
+      <div class="card">
+        <div class="row"><span class="k">カテゴリ</span><span class="v">生鮮食品</span></div>
+        <div class="row"><span class="k">必需品の最低数</span><span class="v">1本</span></div>
+        <div class="row"><span class="k">普段買う店</span><span class="v">スーパーA</span></div>
+      </div>
+    </section>
+
+    <div class="acts">
+      <button class="btn" type="button">使い切った</button>
+      <a class="btn pri" href="shopping.html">買い物リストへ</a>
+    </div>
+  </main>
+  <nav class="tabs" aria-label="メイン"><a href="home.html">ホーム</a><a href="inventory.html" class="on">在庫</a><a href="shopping.html">買い物</a><a href="settings.html">設定</a></nav>
+</div>
+</body>
+</html>

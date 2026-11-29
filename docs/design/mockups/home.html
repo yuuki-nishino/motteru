@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ホーム | motteru モック</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#1F6F5C}a:hover{color:#164F42}
+.scr{width:390px;height:844px;display:flex;flex-direction:column;background:#F6F5F2;color:#1E1E1C;font-family:'Noto Sans JP',system-ui,sans-serif;font-size:15px;position:relative;overflow:hidden}
+.hd{padding:20px 20px 12px;display:flex;align-items:center;justify-content:space-between}
+.hd h1{margin:0;font-size:22px;font-weight:700}
+.body{flex:1;overflow:hidden;padding:0 16px 16px;display:flex;flex-direction:column;gap:20px}
+.sec h2{margin:0 0 8px;font-size:13px;font-weight:700;color:#5E5D58;display:flex;justify-content:space-between}
+.card{background:#fff;border-radius:14px;border:1px solid #E4E2DC}
+.row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid #EEEDE8;min-height:56px;color:inherit;text-decoration:none}
+.row:first-child{border-top:0}
+.nm{flex:1;font-weight:500;display:flex;flex-direction:column;gap:2px}
+.sub{font-size:12px;color:#6B6A64;font-weight:400}
+.pill{font-size:12px;padding:3px 8px;border-radius:999px;background:#FDEBD8;color:#8A3D00;font-weight:700;white-space:nowrap}
+.pill.red{background:#FBE0DD;color:#9B1C12}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #D6D4CC;background:#fff;color:#1E1E1C;font:inherit;font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
+.btn.pri{background:#1F6F5C;border-color:#1F6F5C;color:#fff}
+.btn.done{background:#F0EFEA;color:#5E5D58;border-color:#F0EFEA}
+.ask{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px;background:#fff;border:1px solid #D6D4CC;border-radius:14px;color:#6B6A64;text-decoration:none}
+.tabs{display:flex;border-top:1px solid #E4E2DC;background:#fff;height:72px;padding-bottom:12px}
+.tabs a{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none;color:#6B6A64;font-size:12px;font-weight:600}
+.tabs a.on{color:#1F6F5C;box-shadow:inset 0 3px 0 #1F6F5C;font-weight:700}
+.fab{position:absolute;right:20px;bottom:92px;width:60px;height:60px;border-radius:30px;background:#1F6F5C;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+body{background:#D9D8D3;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px 0;font-family:'Noto Sans JP',system-ui,sans-serif}
+.mock-nav{font-size:13px}
+.scr{box-shadow:0 8px 32px rgba(0,0,0,.18);border-radius:24px}
+</style>
+</head>
+<body>
+<a class="mock-nav" href="index.html">← 画面一覧</a>
+<div class="scr">
+  <header class="hd">
+    <h1>わが家</h1>
+    <span class="sub">11月29日（日）</span>
+  </header>
+  <main class="body">
+    <a class="ask" href="input.html">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6B6A64" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>
+      「牛乳2本買った」のように書く・レシートを撮る
+    </a>
+
+    <section class="sec">
+      <h2><span>期限が近いもの</span><a href="inventory.html">すべて見る</a></h2>
+      <div class="card">
+        <a class="row" href="item-detail.html"><span class="nm">絹豆腐<span class="sub">1パック</span></span><span class="pill red">明日まで</span></a>
+        <a class="row" href="item-detail.html"><span class="nm">牛乳<span class="sub">2本のうち1本</span></span><span class="pill">あと2日</span></a>
+        <a class="row" href="item-detail.html"><span class="nm">鶏むね肉<span class="sub">2パック</span></span><span class="pill">あと3日</span></a>
+      </div>
+    </section>
+
+    <section class="sec">
+      <h2><span>残りわずかの必需品</span></h2>
+      <div class="card">
+        <div class="row"><span class="nm">卵<span class="sub">残り 0 ／ 最低 1パック</span></span><button class="btn pri" type="button">リストに追加</button></div>
+        <div class="row"><span class="nm">トイレットペーパー<span class="sub">残り 1 ／ 最低 2袋</span></span><button class="btn pri" type="button">リストに追加</button></div>
+        <div class="row"><span class="nm">シャンプー詰め替え<span class="sub">残り 1 ／ 最低 2個</span></span><span class="btn done">追加済み</span></div>
+      </div>
+    </section>
+  </main>
+  <a class="fab" href="input.html" aria-label="入力"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
+  <nav class="tabs" aria-label="メイン"><a href="home.html" class="on">ホーム</a><a href="inventory.html">在庫</a><a href="shopping.html">買い物</a><a href="settings.html">設定</a></nav>
+</div>
+</body>
+</html>

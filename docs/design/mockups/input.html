@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>入力 | motteru モック</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#1F6F5C}a:hover{color:#164F42}
+.scr{width:390px;height:844px;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(30,30,28,.45);color:#1E1E1C;font-family:'Noto Sans JP',system-ui,sans-serif;font-size:15px;position:relative;overflow:hidden}
+.sheet{background:#fff;border-radius:20px 20px 0 0;padding:12px 16px 32px;display:flex;flex-direction:column;gap:16px}
+.grab{width:40px;height:5px;border-radius:3px;background:#D6D4CC;align-self:center}
+.top{display:flex;align-items:center;justify-content:space-between}
+.top h1{margin:0;font-size:18px;font-weight:700}
+.x{width:44px;height:44px;display:flex;align-items:center;justify-content:center;text-decoration:none;border-radius:12px}
+textarea{width:100%;min-height:140px;border:1px solid #D6D4CC;border-radius:14px;padding:14px;font:inherit;font-size:16px;line-height:1.6;color:#1E1E1C;resize:none}
+.hint{font-size:12px;color:#6B6A64;margin:0;line-height:1.6}
+.acts{display:flex;gap:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 14px;border-radius:12px;border:1px solid #D6D4CC;background:#fff;color:#1E1E1C;font:inherit;font-size:15px;font-weight:600;text-decoration:none;flex:1}
+.btn.pri{background:#1F6F5C;border-color:#1F6F5C;color:#fff}
+.mic{flex:0 0 52px;padding:0}
+.ex{display:flex;flex-direction:column;gap:6px}
+.ex span{font-size:13px;color:#5E5D58;background:#F6F5F2;border-radius:10px;padding:8px 12px}
+body{background:#D9D8D3;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px 0;font-family:'Noto Sans JP',system-ui,sans-serif}
+.mock-nav{font-size:13px}
+.scr{box-shadow:0 8px 32px rgba(0,0,0,.18);border-radius:24px}
+</style>
+</head>
+<body>
+<a class="mock-nav" href="index.html">← 画面一覧</a>
+<div class="scr">
+  <div class="sheet">
+    <span class="grab"></span>
+    <div class="top">
+      <h1>なにがあった？</h1>
+      <a class="x" href="home.html" aria-label="閉じる"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1E1C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+    </div>
+    <label style="display: flex; flex-direction: column; gap: 6px">
+      <span class="hint">買ったもの・使い切ったもの・買い物リストに入れたいものを、まとめて書けます</span>
+      <textarea aria-label="入力">牛乳2本と卵、ヨーグルトを買った。醤油を使い切った。洗剤を買い物リストに入れておいて</textarea>
+    </label>
+    <div class="ex">
+      <span>例：「シャンプー詰め替え2個買った」</span>
+      <span>例：「豆腐使い切った、鶏むね1パック使った」</span>
+    </div>
+    <div class="acts">
+      <a class="btn" href="confirm.html">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E1E1C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        レシートを撮る
+      </a>
+      <a class="btn pri" href="confirm.html">案を作る</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

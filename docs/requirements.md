@@ -46,7 +46,7 @@ motteru は、同じ家に住む人たちが共有する「世帯（household）
 - 保管場所（冷蔵・冷凍など）は最初のバージョンでは持たない
 
 ## 画面と操作の流れ
-モック：https://claude.ai/artifact/TRmkd98CKNAVrjHi3ygH8f （たたき台。細かい見た目は試作で決める）
+モック：[docs/design/mockups/](design/mockups/index.html)（たたき台。ブラウザで開ける。細かい見た目は試作で決める）
 
 画面下のタブは ホーム／在庫／買い物／設定。入力ボタン（＋）はどの画面からでも開ける。
 
