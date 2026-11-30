@@ -1,0 +1,39 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "motteru",
+	"main": "src/server/index.ts",
+	"compatibility_date": "2026-11-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"assets": {
+		"not_found_handling": "single-page-application",
+		"run_worker_first": ["/api/*"]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "motteru",
+			"database_id": "TODO-fill-with-id-from-wrangler-d1-create-motteru",
+			"migrations_dir": "migrations"
+		}
+	],
+	"vars": {
+		"GOOGLE_CLIENT_ID": "383159823587-ouabc919hia82igvag71qvba3ussvohd.apps.googleusercontent.com"
+	},
+	"env": {
+		"staging": {
+			"name": "motteru-staging",
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "motteru-staging",
+					"database_id": "TODO-fill-with-id-from-wrangler-d1-create-motteru-staging",
+					"migrations_dir": "migrations"
+				}
+			],
+			"vars": {
+				"GOOGLE_CLIENT_ID": "383159823587-ouabc919hia82igvag71qvba3ussvohd.apps.googleusercontent.com",
+				"EXPOSE_D1_ROWS": "1"
+			}
+		}
+	}
+}
