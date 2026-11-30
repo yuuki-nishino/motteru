@@ -8,7 +8,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "wrangler d1 migrations apply motteru --local",
+    "db:migrate:local": "wrangler d1 migrations apply motteru --local --config wrangler.jsonc",
     "e2e": "playwright test",
     "probe": "tsx scripts/probe.ts"
   },
