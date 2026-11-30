@@ -12,7 +12,7 @@
 		{
 			"binding": "DB",
 			"database_name": "motteru",
-			"database_id": "TODO-fill-with-id-from-wrangler-d1-create-motteru",
+			"database_id": "0ac7645b-8414-4301-bad0-f7d81f7a9444",
 			"migrations_dir": "migrations"
 		}
 	],
@@ -26,7 +26,7 @@
 				{
 					"binding": "DB",
 					"database_name": "motteru-staging",
-					"database_id": "TODO-fill-with-id-from-wrangler-d1-create-motteru-staging",
+					"database_id": "4b0a03a7-6519-4601-9177-c0b7a7c86a0f",
 					"migrations_dir": "migrations"
 				}
 			],
