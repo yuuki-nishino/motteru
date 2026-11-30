@@ -15,13 +15,11 @@ export async function createHousehold(name: string): Promise<MeResponse> {
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ name }),
 	})
-	if (res.status === 409) return fetchMeOrThrow()
+	if (res.status === 409) {
+		const current = await fetchMe()
+		if (current.kind !== 'ok') throw new Error('session lost')
+		return current.me
+	}
 	if (!res.ok) throw new Error(`POST /api/household failed: ${res.status}`)
 	return meResponseSchema.parse(await res.json())
-}
-
-async function fetchMeOrThrow(): Promise<MeResponse> {
-	const result = await fetchMe()
-	if (result.kind !== 'ok') throw new Error('session lost')
-	return result.me
 }
