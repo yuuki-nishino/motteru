@@ -5,25 +5,17 @@ import type { HouseholdDto, UserDto } from '../../shared/api'
 import { type HouseholdId, type Instant, type UserId, toInstant } from '../../shared/ids'
 import type { Db } from '../db/client'
 import { household, membership, session, user } from '../db/schema'
+import { hashToken, newToken } from './token'
 
 export const SESSION_COOKIE = 'motteru_session'
 const SESSION_DAYS = 30
 
 export type Principal = { user: UserDto; household: HouseholdDto | null }
 
-const toHex = (bytes: ArrayBuffer) =>
-	[...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('')
-
-const hashToken = async (token: string) =>
-	toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))
-
 export const isHttps = (c: Context) => new URL(c.req.url).protocol === 'https:'
 
 export async function createSession(db: Db, userId: UserId, now: Date) {
-	const token = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
-		.replaceAll('+', '-')
-		.replaceAll('/', '_')
-		.replaceAll('=', '')
+	const token = newToken()
 	const expiresAt = toInstant(new Date(now.getTime() + SESSION_DAYS * 86_400_000))
 	await db.insert(session).values({ tokenHash: await hashToken(token), userId, expiresAt })
 	return { token, expiresAt }
