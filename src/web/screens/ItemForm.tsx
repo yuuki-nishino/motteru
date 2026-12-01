@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from 'react'
-import { type CategoryDto, type InventoryItemDto, type StoreDto, itemRequestSchema } from '../../shared/api'
+import { type CategoryDto, type ItemDto, type StoreDto, itemRequestSchema } from '../../shared/api'
 import { archiveItem, createItem, updateItem } from '../api'
 
 type Props = {
-	item: InventoryItemDto | null
+	item: ItemDto | null
 	categories: CategoryDto[]
 	stores: StoreDto[]
 	onDone: () => void
