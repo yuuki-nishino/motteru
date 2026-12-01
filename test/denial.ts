@@ -1,5 +1,5 @@
 import type { RouteDef, VictimIds } from '../src/server/routes/route'
-import type { Harness } from './helpers'
+import { type Harness, testEnv } from './helpers'
 
 type HouseholdRoute = Extract<RouteDef, { access: 'household' }>
 
@@ -26,6 +26,13 @@ export async function checkDenial(route: HouseholdRoute, h: Harness): Promise<st
 		usualStoreId: store.id,
 		minQuantity: null,
 	})
+	const stocked = await post<{ items: { itemId: string }[] }>('/api/stock/restock', {
+		requestId: crypto.randomUUID(),
+		itemId: item.id,
+		quantity: 3,
+		expiresOn: null,
+	})
+	const lotRow = await testEnv().DB.prepare('SELECT id FROM lot WHERE item_id = ?').bind(stocked.items[0]?.itemId).first<{ id: string }>()
 	const victim: VictimIds = {
 		householdId: a.household.id as never,
 		invitationId: invite.id as never,
@@ -33,6 +40,7 @@ export async function checkDenial(route: HouseholdRoute, h: Harness): Promise<st
 		otherCategoryId: otherCategoryId as never,
 		storeId: store.id as never,
 		itemId: item.id as never,
+		lotId: lotRow?.id as never,
 	}
 	const label = `${route.method} ${route.path}`
 	const body = route.denialBody?.(victim)
@@ -52,7 +60,7 @@ export async function checkDenial(route: HouseholdRoute, h: Harness): Promise<st
 	if (route.denial === 'caller-scoped') {
 		const res = await call(cookieB, route.path)
 		const text = await res.text()
-		const leaked = [victim.householdId, victim.invitationId, victim.categoryId, victim.storeId, victim.itemId, 'house-of-A', 'victim-store']
+		const leaked = [victim.householdId, victim.invitationId, victim.categoryId, victim.storeId, victim.itemId, victim.lotId, 'house-of-A', 'victim-store']
 		if (leaked.some((value) => text.includes(value))) {
 			return `${label}: response for another household leaked household A's data`
 		}

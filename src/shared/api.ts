@@ -5,6 +5,8 @@ import {
 	instantSchema,
 	invitationIdSchema,
 	itemIdSchema,
+	localDateSchema,
+	lotIdSchema,
 	storeIdSchema,
 	userIdSchema,
 } from './ids'
@@ -59,7 +61,10 @@ export const itemRequestSchema = z.object({
 export type ItemRequest = z.input<typeof itemRequestSchema>
 export type ItemFields = z.infer<typeof itemRequestSchema>
 
-export const inventoryItemSchema = itemSchema.extend({ quantity: z.number().int().min(0) })
+export const inventoryItemSchema = itemSchema.extend({
+	quantity: z.number().int().min(0),
+	nearestExpiresOn: localDateSchema.nullable(),
+})
 export type InventoryItemDto = z.infer<typeof inventoryItemSchema>
 
 export const inventoryResponseSchema = z.object({
@@ -120,3 +125,72 @@ export const acceptInvitationErrorSchema = z.discriminatedUnion('error', [
 export type AcceptInvitationError = z.infer<typeof acceptInvitationErrorSchema>
 
 export const revokeInvitationErrorSchema = z.object({ error: z.literal('invitation_used') })
+
+export const MAX_STOCK_QUANTITY = 999
+export const MAX_CONSUME_LINES = 100
+
+const requestIdSchema = z.uuid()
+const stockQuantitySchema = z.number().int().min(1).max(MAX_STOCK_QUANTITY)
+
+export const stockedItemSchema = z.object({ itemId: itemIdSchema, quantity: z.number().int().min(0) })
+export type StockedItemDto = z.infer<typeof stockedItemSchema>
+
+export const stockResponseSchema = z.object({ items: z.array(stockedItemSchema) })
+export type StockResponse = z.infer<typeof stockResponseSchema>
+
+export const restockRequestSchema = z.object({
+	requestId: requestIdSchema,
+	itemId: itemIdSchema,
+	quantity: stockQuantitySchema,
+	expiresOn: localDateSchema.nullable(),
+	purchasedOn: localDateSchema.optional(),
+})
+export type RestockRequest = z.input<typeof restockRequestSchema>
+
+export const consumeLineSchema = z.union([
+	z.strictObject({ itemId: itemIdSchema, quantity: stockQuantitySchema }),
+	z.strictObject({ itemId: itemIdSchema, all: z.literal(true) }),
+])
+export type ConsumeLine = z.input<typeof consumeLineSchema>
+
+export const consumeRequestSchema = z.object({
+	requestId: requestIdSchema,
+	lines: z
+		.array(consumeLineSchema)
+		.min(1)
+		.max(MAX_CONSUME_LINES)
+		.refine((lines) => new Set(lines.map((line) => line.itemId)).size === lines.length),
+})
+export type ConsumeRequest = z.input<typeof consumeRequestSchema>
+
+export const adjustLotRequestSchema = z.object({
+	requestId: requestIdSchema,
+	remaining: z.number().int().min(0).max(MAX_STOCK_QUANTITY),
+	expiresOn: localDateSchema.nullable(),
+})
+export type AdjustLotRequest = z.input<typeof adjustLotRequestSchema>
+
+export const lotSchema = z.object({
+	id: lotIdSchema,
+	purchasedOn: localDateSchema,
+	expiresOn: localDateSchema.nullable(),
+	remaining: z.number().int().min(0),
+	initialQuantity: z.number().int().min(1),
+})
+export type LotDto = z.infer<typeof lotSchema>
+
+export const itemDetailResponseSchema = z.object({
+	item: itemSchema,
+	quantity: z.number().int().min(0),
+	nearestExpiresOn: localDateSchema.nullable(),
+	lots: z.array(lotSchema),
+})
+export type ItemDetailResponse = z.infer<typeof itemDetailResponseSchema>
+
+export const stockErrorSchema = z.discriminatedUnion('error', [
+	z.object({ error: z.literal('insufficient_stock'), itemId: itemIdSchema, available: z.number().int().min(0) }),
+	z.object({ error: z.literal('conflict') }),
+	z.object({ error: z.literal('itemNotFound') }),
+	z.object({ error: z.literal('lotNotFound') }),
+])
+export type StockError = z.infer<typeof stockErrorSchema>
