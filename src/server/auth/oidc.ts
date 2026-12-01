@@ -21,12 +21,13 @@ const claimsSchema = z.object({
 
 export async function verifyIdToken(
 	idToken: string,
-	options: { clientId: string; jwks: JWTVerifyGetKey },
+	options: { clientId: string; jwks: JWTVerifyGetKey; now?: Date },
 ): Promise<GoogleClaims> {
 	const { payload } = await jwtVerify(idToken, options.jwks, {
 		issuer: ISSUERS,
 		audience: options.clientId,
 		algorithms: ['RS256'],
+		currentDate: options.now,
 	})
 	const claims = claimsSchema.parse(payload)
 	return { sub: claims.sub, email: claims.email ?? null, name: claims.name ?? null }
