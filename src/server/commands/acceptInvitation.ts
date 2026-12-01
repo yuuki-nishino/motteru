@@ -1,12 +1,13 @@
 import { and, eq, gt, sql } from 'drizzle-orm'
-import { type HouseholdId, type Instant, type UserId, toInstant } from '../../shared/ids'
+import type { HouseholdDto } from '../../shared/api'
+import { type Instant, type UserId, toInstant } from '../../shared/ids'
 import { hashToken } from '../auth/token'
 import type { Db } from '../db/client'
-import { invitation, membership } from '../db/schema'
+import { household, invitation, membership } from '../db/schema'
 
 export type AcceptResult =
-	| { kind: 'joined'; householdId: HouseholdId }
-	| { kind: 'alreadyInHousehold'; householdId: HouseholdId }
+	| { kind: 'joined'; household: HouseholdDto }
+	| { kind: 'alreadyInHousehold'; household: HouseholdDto }
 	| { kind: 'unavailable'; reason: 'not_found' | 'expired' | 'used' | 'revoked' }
 	| { kind: 'alreadyMember' }
 
@@ -20,7 +21,7 @@ export async function acceptInvitation(
 	const at = toInstant(now)
 	let failure: unknown
 	try {
-		const [, joined] = await db.batch([
+		const [, joined, joinedHousehold] = await db.batch([
 			db
 				.update(invitation)
 				.set({ state: 'accepted', acceptedBy: userId, acceptedAt: at })
@@ -48,9 +49,21 @@ export async function acceptInvitation(
 						),
 				)
 				.returning({ householdId: membership.householdId }),
+			db
+				.select({ id: household.id, name: household.name, timeZone: household.timeZone })
+				.from(household)
+				.innerJoin(invitation, eq(invitation.householdId, household.id))
+				.where(
+					and(
+						eq(invitation.tokenHash, tokenHash),
+						eq(invitation.state, 'accepted'),
+						eq(invitation.acceptedBy, userId),
+						eq(invitation.acceptedAt, at),
+					),
+				),
 		])
-		const row = joined[0]
-		if (row) return { kind: 'joined', householdId: row.householdId }
+		const joinedRow = joinedHousehold[0]
+		if (joined[0] && joinedRow) return { kind: 'joined', household: joinedRow }
 	} catch (error) {
 		failure = error
 	}
@@ -60,17 +73,18 @@ export async function acceptInvitation(
 }
 
 async function classify(db: Db, userId: UserId, tokenHash: string, at: Instant): Promise<AcceptResult | null> {
-	const [found, member] = await Promise.all([
+	const [[found], [member]] = await db.batch([
 		db
 			.select({ householdId: invitation.householdId, state: invitation.state, expiresAt: invitation.expiresAt })
 			.from(invitation)
-			.where(eq(invitation.tokenHash, tokenHash))
-			.get(),
-		db.select({ householdId: membership.householdId }).from(membership).where(eq(membership.userId, userId)).get(),
+			.where(eq(invitation.tokenHash, tokenHash)),
+		db
+			.select({ id: household.id, name: household.name, timeZone: household.timeZone })
+			.from(membership)
+			.innerJoin(household, eq(household.id, membership.householdId))
+			.where(eq(membership.userId, userId)),
 	])
-	if (found && member?.householdId === found.householdId) {
-		return { kind: 'alreadyInHousehold', householdId: found.householdId }
-	}
+	if (found && member?.id === found.householdId) return { kind: 'alreadyInHousehold', household: member }
 	if (member) return { kind: 'alreadyMember' }
 	if (!found) return { kind: 'unavailable', reason: 'not_found' }
 	if (found.state === 'revoked') return { kind: 'unavailable', reason: 'revoked' }

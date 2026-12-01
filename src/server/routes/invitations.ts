@@ -9,7 +9,6 @@ import type { Principal } from '../auth/session'
 import { acceptInvitation } from '../commands/acceptInvitation'
 import { createInvitation } from '../commands/createInvitation'
 import { revokeInvitation } from '../commands/revokeInvitation'
-import { findHouseholdDto } from '../db/repo/households'
 import type { Ctx } from './route'
 
 export async function createInvitationRoute(c: Ctx, scope: HouseholdScope) {
@@ -41,8 +40,6 @@ export async function acceptInvitationRoute(c: Ctx, principal: Principal) {
 		const body: AcceptInvitationError = { error: 'invitation_unavailable', reason: result.reason }
 		return c.json(body, result.reason === 'not_found' ? 404 : 409)
 	}
-	const household = await findHouseholdDto(c.var.db, result.householdId)
-	if (!household) throw new Error('household missing after accept')
-	const body: MeResponse = { kind: 'member', user: principal.user, household }
+	const body: MeResponse = { kind: 'member', user: principal.user, household: result.household }
 	return c.json(body)
 }
