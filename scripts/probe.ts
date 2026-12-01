@@ -4,6 +4,7 @@ if (!baseUrl) throw new Error('BASE_URL is required')
 const RUNS = 20
 const ENDPOINTS = ['/api/me', '/api/household', '/api/inventory']
 const SEED_ITEMS = 200
+const SEED_LOTS_PER_ITEM = (n: number) => (n < 100 ? 3 : 2)
 
 const loginHeaders = (): Record<string, string> => {
 	const secret = process.env.E2E_LOGIN_SECRET
@@ -28,7 +29,39 @@ async function sessionCookie(): Promise<string> {
 		body: JSON.stringify({ name: 'probe' }),
 	})
 	await seedItems(cookie)
+	await seedLots(cookie)
+	seeded = true
 	return cookie
+}
+
+let seeded = false
+
+const jsonHeaders = (cookie: string) => ({ cookie, 'content-type': 'application/json' })
+
+async function seedLots(cookie: string) {
+	const headers = jsonHeaders(cookie)
+	const inventory = (await (await fetch(`${baseUrl}/api/inventory`, { headers })).json()) as { items: { id: string }[] }
+	const jobs = inventory.items.flatMap((item, n) =>
+		Array.from({ length: SEED_LOTS_PER_ITEM(n) }, (_, k) => ({ itemId: item.id, quantity: 1 + ((n + k) % 4), day: 1 + ((n * 7 + k * 11) % 28) })),
+	)
+	for (let start = 0; start < jobs.length; start += 10) {
+		await Promise.all(
+			jobs.slice(start, start + 10).map(async (job) => {
+				const res = await fetch(`${baseUrl}/api/stock/restock`, {
+					method: 'POST',
+					headers,
+					body: JSON.stringify({
+						requestId: crypto.randomUUID(),
+						itemId: job.itemId,
+						quantity: job.quantity,
+						expiresOn: job.day % 5 === 0 ? null : `2027-01-${String(job.day).padStart(2, '0')}`,
+					}),
+				})
+				if (!res.ok) throw new Error(`seeding lot returned ${res.status}`)
+			}),
+		)
+	}
+	console.log(`seeded ${SEED_ITEMS} items with ${jobs.length} lots`)
 }
 
 async function seedItems(cookie: string) {
@@ -107,3 +140,34 @@ await report('/api/invitations/:token/accept', async () => {
 	const joiner = await testLoginCookie()
 	return timed(`${baseUrl}/api/invitations/${token}/accept`, { method: 'POST', headers: { cookie: joiner } })
 })
+
+if (seeded) {
+	const headers = jsonHeaders(cookie)
+	const inventory = (await (await fetch(`${baseUrl}/api/inventory`, { headers })).json()) as { items: { id: string }[] }
+	const itemId = inventory.items[0]?.id
+	if (!itemId) throw new Error('no item to probe')
+
+	await report('/api/items/:id', () => timed(`${baseUrl}/api/items/${itemId}`, { headers }))
+
+	const stocked = await fetch(`${baseUrl}/api/stock/restock`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({ requestId: crypto.randomUUID(), itemId, quantity: 999, expiresOn: null }),
+	})
+	if (!stocked.ok) throw new Error(`restock returned ${stocked.status}`)
+
+	await report('POST /api/stock/consume', () =>
+		timed(`${baseUrl}/api/stock/consume`, {
+			method: 'POST',
+			headers,
+			body: JSON.stringify({ requestId: crypto.randomUUID(), lines: [{ itemId, quantity: 1 }] }),
+		}),
+	)
+	await report('POST /api/stock/restock', () =>
+		timed(`${baseUrl}/api/stock/restock`, {
+			method: 'POST',
+			headers,
+			body: JSON.stringify({ requestId: crypto.randomUUID(), itemId, quantity: 1, expiresOn: '2027-02-01' }),
+		}),
+	)
+}
