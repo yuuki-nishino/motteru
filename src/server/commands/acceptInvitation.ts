@@ -29,8 +29,8 @@ export async function acceptInvitation(
 				),
 			db
 				.insert(membership)
-				.select((qb) =>
-					qb
+				.select(
+					db
 						.select({
 							householdId: invitation.householdId,
 							userId: sql<UserId>`${userId}`.as('user_id'),

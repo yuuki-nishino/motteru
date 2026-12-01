@@ -33,10 +33,12 @@ export function fakeOidc(claims: () => GoogleClaims): GoogleOidc {
 
 export type Harness = ReturnType<typeof harness>
 
-export function harness(options: { env?: Partial<Env>; table?: readonly RouteDef[]; claims?: GoogleClaims } = {}) {
+export function harness(
+	options: { env?: Partial<Env>; table?: readonly RouteDef[]; claims?: GoogleClaims; now?: () => Date } = {},
+) {
 	const env = testEnv(options.env)
 	let claims: GoogleClaims = options.claims ?? { sub: 'sub-1', email: 'a@example.com', name: 'Alice' }
-	const deps: Deps = { ...defaultDeps, oidc: () => fakeOidc(() => claims) }
+	const deps: Deps = { ...defaultDeps, oidc: () => fakeOidc(() => claims), now: options.now ?? defaultDeps.now }
 	const app = createApp(env, deps, options.table)
 	const request = (path: string, init?: RequestInit) => app.request(`http://localhost${path}`, init, env)
 

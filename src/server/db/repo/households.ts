@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, sql } from 'drizzle-orm'
-import type { HouseholdResponse } from '../../../shared/api'
-import { toInstant } from '../../../shared/ids'
+import type { HouseholdDto, HouseholdResponse } from '../../../shared/api'
+import { type HouseholdId, toInstant } from '../../../shared/ids'
 import type { HouseholdScope } from '../../auth/scope'
 import type { Db } from '../client'
 import { category, household, invitation, membership, user } from '../schema'
@@ -41,3 +41,10 @@ export async function getHousehold(
 	])
 	return row ? { household: row, categories, members, invitations } : null
 }
+
+export const findHouseholdDto = (db: Db, householdId: HouseholdId): Promise<HouseholdDto | undefined> =>
+	db
+		.select({ id: household.id, name: household.name, timeZone: household.timeZone })
+		.from(household)
+		.where(eq(household.id, householdId))
+		.get()

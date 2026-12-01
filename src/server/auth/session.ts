@@ -21,6 +21,10 @@ export async function createSession(db: Db, userId: UserId, now: Date) {
 	return { token, expiresAt }
 }
 
+export async function deleteSession(db: Db, token: string) {
+	await db.delete(session).where(eq(session.tokenHash, await hashToken(token)))
+}
+
 export function setSessionCookie(c: Context, token: string, expiresAt: Instant) {
 	setCookie(c, SESSION_COOKIE, token, {
 		httpOnly: true,
