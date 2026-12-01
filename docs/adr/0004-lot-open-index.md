@@ -13,7 +13,7 @@
 
 測定は、手元の D1（miniflare）で、品目200件、ロット500件の世帯に対する `x-d1-rows-read` の最大値（20回）。ステージングでは測っていない。
 
-| 案 | `GET /api/inventory` | `POST /api/stock/consume`（1品目、ロット2〜3件の世帯） |
+| 案 | `GET /api/inventory` | `POST /api/stock/consume`（同じ世帯で1品目を1本減らす） |
 |---|---|---|
 | A：部分インデックス（採用） | 716行 | 22行 |
 | B：インデックスなし | 1,214行 | 1,016行 |
