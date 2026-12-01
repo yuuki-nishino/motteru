@@ -153,7 +153,7 @@ type AcceptResult =
 
 `invitation` には `(household_id, state)` のインデックスがある。`getHousehold` の「期限内の `pending`」の読み取りが、ほかの世帯の招待を数えないようにするため。
 
-`getHousehold` は `members`（管理者が先、あとは参加順）と `invitations`（`pending` で期限内のもの、新しい順）を返す。生のトークンは保存しないので、あとからリンクを表示することはできない。
+`getHousehold` は `categories` と `stores`（どちらも並び順）、`members`（管理者が先、あとは参加順）と `invitations`（`pending` で期限内のもの、新しい順）を返す。生のトークンは保存しないので、あとからリンクを表示することはできない。
 
 ### カテゴリ・店・品目
 
@@ -173,6 +173,7 @@ type Store = {
 	name: string
 	sortOrder: number
 }
+// DB には (household_id, id) の一意制約がある。item の複合外部キーが指すため
 
 type Item = {
 	id: ItemId
@@ -181,15 +182,32 @@ type Item = {
 	unit: string                 // 本・個・パック・袋など。表示にだけ使う
 	categoryId: CategoryId
 	usualStoreId: StoreId | null // null は「店未設定」
-	minQuantity: PositiveCount | null // null なら必需品ではない
-	barcode: string | null       // v1 では画面に出さない。世帯の中で一意
+	minQuantity: PositiveCount | null // null なら必需品ではない。DB の CHECK で 1 以上
+	barcode: string | null       // v1 では画面にも API にも出さない。世帯の中で一意
 	createdAt: Instant
 	updatedAt: Instant
 	archivedAt: Instant | null   // 消すときはアーカイブする。イベントから参照されるため
 }
 ```
 
+`item` は `(household_id, id)` の一意制約を持ち、`(household_id, category_id)` と `(household_id, usual_store_id)` の複合外部キーで `category` と `store` を指す。`usual_store_id` が null のときは SQLite が外部キーを検査しないので、店未設定でも入る。別の世帯のカテゴリや店は、DB が拒否する。
+
 期限の推定に使う列（品目ごとの目安日数など）は、AI の評価 PR の結果で足すかどうかを決める。
+
+### カテゴリ・店・品目のコマンド（PR3 で実装）
+
+どれも `HouseholdScope` を受け取り、`household_id = scope.householdId` を条件に入れる。1つのコマンドは1回の D1 呼び出し（複数の文があるものは1つの batch）。
+
+| コマンド | 結果 |
+|---|---|
+| `createCategory`、`createStore` | 並び順は、その世帯の `max(sort_order) + 1`（空なら 0）。同じ文の中で決める |
+| `renameCategory`、`renameStore` | 行がなければ `null`（404） |
+| `deleteCategory(id, moveTo)` | batch の1つ目で `item.category_id` を `moveTo` に替え（アーカイブ済みも含む）、2つ目でカテゴリを消す。2つとも「`moveTo` が同じ世帯にある」を条件に持つ。`moveTo` が自分自身、または同じ世帯にないときは何も変えず `invalidTarget`（400）、消す対象がなければ `notFound`（404）。カテゴリは1つ以上残る |
+| `deleteStore(id)` | batch の1つ目で `item.usual_store_id` を null にし、2つ目で店を消す |
+| `createItem`、`updateItem` | 名前・単位・カテゴリ・店・最低数を受ける。`updateItem` は全項目を送る（PUT）。アーカイブ済みは `notFound`。カテゴリや店が同じ世帯になく外部キーで失敗したときは、読み直して `categoryNotFound` または `storeNotFound`（どちらも 404）を返す。理由を決められない失敗は投げ直す |
+| `archiveItem` | `archived_at` を入れる。すでにアーカイブ済みなら元の時刻のまま（冪等）。世帯の中になければ `notFound` |
+
+`GET /api/inventory` は `{ items, categories, stores }` を返す。`items` はアーカイブ済みを除き、各行に `quantity` を持つ。ロットができるまで `quantity` は常に 0（PR4 で `sum(remaining)` にする）。1回の D1 batch で3つの表を読む。`item` は `(household_id, category_id)` のインデックスの先頭で引くので、アーカイブ済みの行も読む。
 
 ### 在庫ロットと増減イベント
 
@@ -337,7 +355,7 @@ AI の案そのもの（確認画面で直している途中の内容）はサ�
 
 `household` のルートは、`denial` を必ず書く。拒否テストは `denial` を使って別の世帯への呼び出しを作る。
 
-- `denial: (victim) => path`。別の世帯のデータを指す呼び出しを作り、別の世帯のユーザーが呼ぶと 404 を返すことを確かめる。品目の ID などがパスに入るルートはこの形にする。
+- `denial: (victim) => path`。別の世帯のデータを指す呼び出しを作り、別の世帯のユーザーが呼ぶと 404 を返すことを確かめる。品目の ID などがパスに入るルートはこの形にする。本文を先に検査するルート（`PUT`、`PATCH`、`POST`）は、検査を通る本文を `denialBody: (victim) => body` で渡す。渡さないと 400 になって、404 を確かめられない。`POST /api/items` は、被害側のカテゴリを指す本文で呼び、404 `categoryNotFound` を確かめる。
 - `denial: 'caller-scoped'`。パスに世帯のデータを指す値がなく、呼んだ人の世帯だけを返すルート（`GET /api/household`、`PATCH /api/household`、`POST /api/invitations`）。別の世帯のユーザーが呼んでも、その人自身の世帯の応答になり、別の世帯のデータが応答に入っていないことを確かめる。
 
 どちらの形も、未ログインは 401、世帯のないユーザーは 404 になることを確かめる。生成の仕組み自体は、わざと漏らすルートを渡して検出できることを `test/denial.test.ts` で確かめている。
@@ -356,7 +374,20 @@ PR1 と PR2 の表。
 | `POST /api/invitations` | household（`caller-scoped`）。201 `{ id, url, expiresAt }` |
 | `DELETE /api/invitations/:id` | household（`denial: (v) => '/api/invitations/' + v.invitationId`）。204、世帯の中になければ 404、使用済みなら 409 `invitation_used` |
 
-拒否テストの `VictimIds` は `{ householdId, invitationId }`。世帯 A が `POST /api/invitations` で招待を作り、その ID を被害側の値として渡す。
+拒否テストの `VictimIds` は `{ householdId, invitationId, categoryId, otherCategoryId, storeId, itemId }`。世帯 A が招待、店、品目を API で作り、既定のカテゴリの先頭2つとあわせて被害側の値として渡す。`otherCategoryId` は、カテゴリを消すルートの `moveTo` に使う。
+
+PR3 の表。
+
+| メソッドとパス | access |
+|---|---|
+| `GET /api/inventory` | household（`caller-scoped`）。`InventoryResponse` |
+| `POST /api/items` | household（`denial: () => '/api/items'`、`denialBody`）。201 `ItemDto`。カテゴリや店が世帯になければ 404 `categoryNotFound` / `storeNotFound` |
+| `PUT /api/items/:id` | household（`denial: (v) => '/api/items/' + v.itemId`、`denialBody`）。200 `ItemDto`、世帯の中になければ 404 |
+| `DELETE /api/items/:id` | household（`denial: (v) => '/api/items/' + v.itemId`）。アーカイブして 204、なければ 404 |
+| `POST /api/categories`、`POST /api/stores` | household（`caller-scoped`、`denialBody`）。本文 `{ name }`、1〜30文字。201 |
+| `PATCH /api/categories/:id`、`PATCH /api/stores/:id` | household（`denial: (v) => path`、`denialBody`）。本文 `{ name }`。なければ 404 |
+| `DELETE /api/categories/:id?moveTo=<categoryId>` | household（`denial: (v) => '/api/categories/' + v.categoryId + '?moveTo=' + v.otherCategoryId`）。204。`moveTo` がないと 400、`moveTo` が自分自身か世帯にないと 400 `invalid_move_target`、対象がなければ 404 |
+| `DELETE /api/stores/:id` | household（`denial: (v) => '/api/stores/' + v.storeId`）。204、なければ 404 |
 
 ステージングだけ、環境変数 `EXPOSE_D1_ROWS=1` で、レスポンスに `x-d1-rows-read`（その1リクエストで D1 が読んだ行数）が付く。`db/meter.ts` が D1 のバインディングを包んで数える。
 

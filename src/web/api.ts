@@ -1,11 +1,16 @@
 import {
 	type AcceptInvitationError,
+	type ItemRequest,
 	type MeResponse,
 	acceptInvitationErrorSchema,
+	categorySchema,
 	createInvitationResponseSchema,
 	householdResponseSchema,
 	householdSchema,
+	inventoryResponseSchema,
+	itemSchema,
 	meResponseSchema,
+	storeSchema,
 } from '../shared/api'
 
 export type MeResult = { kind: 'unauthenticated' } | { kind: 'ok'; me: MeResponse }
@@ -47,6 +52,11 @@ async function sendJson<T>(
 	return schema.parse(await res.json())
 }
 
+async function sendNoContent(method: string, path: string): Promise<void> {
+	const res = await fetch(path, { method })
+	if (!res.ok) throw new Error(`${method} ${path} failed: ${res.status}`)
+}
+
 export const fetchHousehold = () => sendJson('GET', '/api/household', householdResponseSchema)
 
 export const renameHousehold = (name: string) => sendJson('PATCH', '/api/household', householdSchema, { name })
@@ -77,3 +87,27 @@ export async function acceptInvitation(token: string): Promise<AcceptOutcome> {
 	}
 	throw new Error(`POST /api/invitations/:token/accept failed: ${res.status}`)
 }
+
+export const fetchInventory = () => sendJson('GET', '/api/inventory', inventoryResponseSchema)
+
+export const createItem = (request: ItemRequest) => sendJson('POST', '/api/items', itemSchema, request)
+
+export const updateItem = (id: string, request: ItemRequest) =>
+	sendJson('PUT', `/api/items/${id}`, itemSchema, request)
+
+export const archiveItem = (id: string) => sendNoContent('DELETE', `/api/items/${id}`)
+
+export const createCategory = (name: string) => sendJson('POST', '/api/categories', categorySchema, { name })
+
+export const renameCategory = (id: string, name: string) =>
+	sendJson('PATCH', `/api/categories/${id}`, categorySchema, { name })
+
+export const deleteCategory = (id: string, moveTo: string) =>
+	sendNoContent('DELETE', `/api/categories/${id}?moveTo=${encodeURIComponent(moveTo)}`)
+
+export const createStore = (name: string) => sendJson('POST', '/api/stores', storeSchema, { name })
+
+export const renameStore = (id: string, name: string) =>
+	sendJson('PATCH', `/api/stores/${id}`, storeSchema, { name })
+
+export const deleteStore = (id: string) => sendNoContent('DELETE', `/api/stores/${id}`)

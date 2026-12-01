@@ -131,7 +131,7 @@ PR1 で作り、以後の PR が使う。
 
 ## PR3. カテゴリ・店・品目の手入力と在庫一覧
 
-担当：
+担当：Claude Code（poteto-mode。実装は pstack:poteto-agent、Sonnet high）
 
 **目的**。品目を手で登録・編集でき、在庫一覧で検索・絞り込み・並び替えができる。個数はまだ全部0。
 

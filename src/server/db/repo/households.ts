@@ -3,14 +3,14 @@ import type { HouseholdResponse } from '../../../shared/api'
 import { toInstant } from '../../../shared/ids'
 import type { HouseholdScope } from '../../auth/scope'
 import type { Db } from '../client'
-import { category, household, invitation, membership, user } from '../schema'
+import { category, household, invitation, membership, store, user } from '../schema'
 
 export async function getHousehold(
 	db: Db,
 	scope: HouseholdScope,
 	now: Date,
 ): Promise<HouseholdResponse | null> {
-	const [row, categories, members, invitations] = await Promise.all([
+	const [row, categories, stores, members, invitations] = await Promise.all([
 		db
 			.select({ id: household.id, name: household.name, timeZone: household.timeZone })
 			.from(household)
@@ -21,6 +21,11 @@ export async function getHousehold(
 			.from(category)
 			.where(eq(category.householdId, scope.householdId))
 			.orderBy(asc(category.sortOrder)),
+		db
+			.select({ id: store.id, name: store.name, sortOrder: store.sortOrder })
+			.from(store)
+			.where(eq(store.householdId, scope.householdId))
+			.orderBy(asc(store.sortOrder)),
 		db
 			.select({ userId: user.id, displayName: user.displayName, role: membership.role })
 			.from(membership)
@@ -39,5 +44,5 @@ export async function getHousehold(
 			)
 			.orderBy(desc(invitation.createdAt)),
 	])
-	return row ? { household: row, categories, members, invitations } : null
+	return row ? { household: row, categories, stores, members, invitations } : null
 }
