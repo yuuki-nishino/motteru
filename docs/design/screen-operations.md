@@ -83,6 +83,7 @@
 |---|---|---|---|
 | 「メンバーを招待」 | `createInvitation` | Invitation(pending)。リンクを共有シートで渡す | なし |
 | 招待リンクを開いてログインする | `acceptInvitation` | Invitation(accepted)、Membership(member) | なし |
+| 世帯名を変える | `renameHousehold` | Household | なし |
 | カテゴリの追加・編集 | `createCategory`、`renameCategory`、`deleteCategory` | Category。消すときは移し先を選ばせる | なし |
 | 店の追加・編集 | `createStore`、`renameStore`、`deleteStore` | Store。消すと、その店の品目は「店未設定」になる | なし |
 | 「ログアウト」 | セッションを消す | Session | なし |

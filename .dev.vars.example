@@ -1,0 +1,3 @@
+GOOGLE_CLIENT_SECRET=replace-with-google-oauth-client-secret
+E2E_LOGIN_SECRET=local-e2e-secret
+EXPOSE_D1_ROWS=1

@@ -52,11 +52,36 @@ type Identity = {
 }
 
 type Session = {
-	tokenHash: string        // トークンそのものは保存しない
+	tokenHash: string        // トークンそのものは保存しない。SHA-256 の16進
 	userId: UserId
-	expiresAt: Instant
+	expiresAt: Instant       // 作ってから30日
 }
 ```
+
+### ログインの流れとセッション（PR1 で実装）
+
+- `GET /api/auth/google/login` が `state` と PKCE の `code_verifier` を作り、`motteru_oidc` という短命（10分）の HttpOnly Cookie に入れて Google へ移す。`redirect_uri` は、リクエストのオリジンに `/api/auth/google/callback` を付けて決める。
+- `GET /api/auth/google/callback` は `state` を Cookie と照らし、コードを ID トークンに替え、`jose` で署名（Google の JWKS）、`aud`、`iss`、`exp` を検証する。User と Identity は冪等に作る（同じ Google アカウントなら、何度でも User 1つ、Identity 1つ）。そのあとセッションを作り、生のトークンを `motteru_session`（HttpOnly、SameSite=Lax、https のときは Secure）に入れる。D1 にはハッシュだけを置く。失敗したときは `/?loginError=1` に戻す。
+- コールバックの CPU 時間を 10ms 以下に保つため、isolate の起動時に `warm()` を走らせて、jose、drizzle、Hono のルーターの初回コストを先に払う（[ADR 0003](../adr/0003-warm-up-at-isolate-start.md)）。drizzle には `schema` を渡さない（`db.query` は使わない）。
+- 認証の結果は `Principal = { user, household | null }`。1回のクエリでセッション、ユーザー、メンバーシップ、世帯をまとめて引く。
+
+### `GET /api/me`
+
+画面は、この応答の `kind` で出す画面を決める。真偽値を散らさない。`401` はログイン画面。
+
+```ts
+type MeResponse =
+	| { kind: 'needsHousehold'; user: UserDto }
+	| { kind: 'member'; user: UserDto; household: HouseholdDto }
+```
+
+### HouseholdScope
+
+```ts
+type HouseholdScope = { readonly householdId: HouseholdId; readonly userId: UserId }  // 型にブランドが付いていて、`scopeFor` 以外では作れない
+```
+
+`scopeFor(principal)` だけが作る。世帯を持たない Principal からは作れない。世帯のデータを扱うリポジトリ関数は、`HouseholdScope` を最初の引数に取る。
 
 ### 世帯・メンバー・招待
 
@@ -102,7 +127,8 @@ type Category = {
 	name: string
 	sortOrder: number
 }
-// 世帯を作るとき「生鮮食品・調味料・その他食材・日用品」を入れる
+// 世帯を作るとき「生鮮食品・調味料・その他食材・日用品」を入れる（sortOrder は 0 から）
+// DB には (household_id, id) の一意制約がある。あとの表が複合外部キーで指すため
 
 type Store = {
 	id: StoreId
@@ -209,7 +235,7 @@ type AiUsage = {
 | I2 | − は期限が近いロットから減らす | `allocateConsumption(lots, quantity)` の純粋関数。並び順は `expiresOn` の昇順（null は最後）、次に `purchasedOn`、次に `createdAt` | property-based test |
 | I3 | 在庫の数の正はロット。イベントはロットの変更と同じ D1 batch で書く | ドメイン関数が「ロットの変更」と「イベントの行」を1つの値で返し、リポジトリが1つの batch で書く | 品目ごとに `sum(delta) == sum(remaining)` を確かめるテストと、`scripts/check-ledger.ts` |
 | I4 | 同じ操作を2回送っても1回分しか反映しない | `stock_event (household_id, request_id)` の一意制約 | 同じ `requestId` を2回送る結合テスト |
-| I5 | 別の世帯のデータは見えず、変えられない | 世帯のデータを持つ表すべてに `household_id` を持たせる。複合外部キー `(household_id, item_id)` で、別の世帯の品目を指せないようにする。サーバーは世帯 ID をセッションから決め、リポジトリは `HouseholdScope` を受け取る関数だけを公開する | ルート一覧からテストを生成し、別の世帯のユーザーで全ルートを叩いて 404 を確かめる |
+| I5 | 別の世帯のデータは見えず、変えられない | 世帯のデータを持つ表すべてに `household_id` を持たせる。複合外部キー `(household_id, item_id)` で、別の世帯の品目を指せないようにする。サーバーは世帯 ID をセッションから決め、リポジトリは `HouseholdScope` を受け取る関数だけを公開する | ルート一覧からテストを生成し、別の世帯のユーザーで全ルートを叩いて 404 を確かめる（下の「ルート一覧とアクセス区分」） |
 | I6 | v1 では1人1世帯 | `membership.user_id` の一意制約 | 2つ目の世帯の招待を受けると拒否されるテスト |
 | I7 | 1つの品目に、未購入のリスト項目は1つまで | `shopping_list_entry (household_id, item_id) WHERE state = 'open'` の部分一意インデックス。追加はすでにあれば何もしない | 2回追加しても1件のテスト |
 | I8 | バーコードは世帯の中で一意 | `item (household_id, barcode) WHERE barcode IS NOT NULL` の部分一意インデックス | スキーマのテスト |
@@ -231,6 +257,7 @@ type AiUsage = {
 | コマンド | 入力 | 変わるデータ | イベント |
 |---|---|---|---|
 | `createHousehold` | 世帯名 | Household、Membership(owner)、初期カテゴリ4件 | なし |
+| `renameHousehold` | 世帯名 | Household | なし |
 | `createInvitation` | なし | Invitation(pending) | なし |
 | `acceptInvitation` | トークン | Invitation(accepted)、Membership(member) | なし |
 | `createItem` / `updateItem` / `archiveItem` | 品目の項目 | Item | なし |
@@ -258,6 +285,36 @@ AI の案そのもの（確認画面で直している途中の内容）はサ�
 | 最低数を下回った必需品 | `minQuantity != null` かつ 個数 `< minQuantity` |
 | リストに追加済み | 同じ品目の open なリスト項目がある |
 
+## ルート一覧とアクセス区分
+
+`src/server/routes/index.ts` が、すべてのルートを `{ method, path, access, handler }` の表として持つ。`access` は次の3つ。ルートの登録は表を回して行い、`access` に応じた確認は `routes/route.ts` の `guard` だけが行う。
+
+| access | 確認 | ハンドラーが受け取るもの |
+|---|---|---|
+| `public` | なし | リクエスト |
+| `user` | セッションがなければ 401 | `Principal` |
+| `household` | セッションがなければ 401、世帯がなければ 404 | `HouseholdScope` |
+
+表にない `/api/*` は 404。ログインの有無で応答は変えない。
+
+`household` のルートは、`denial` を必ず書く。拒否テストは `denial` を使って別の世帯への呼び出しを作る。
+
+- `denial: (victim) => path`。別の世帯のデータを指す呼び出しを作り、別の世帯のユーザーが呼ぶと 404 を返すことを確かめる。品目の ID などがパスに入るルートはこの形にする。
+- `denial: 'caller-scoped'`。パスに世帯のデータを指す値がなく、呼んだ人の世帯だけを返すルート（`GET /api/household`）。別の世帯のユーザーが呼んでも、その人自身の世帯の応答になり、別の世帯のデータが応答に入っていないことを確かめる。
+
+どちらの形も、未ログインは 401、世帯のないユーザーは 404 になることを確かめる。生成の仕組み自体は、わざと漏らすルートを渡して検出できることを `test/denial.test.ts` で確かめている。
+
+PR1 の表。
+
+| メソッドとパス | access |
+|---|---|
+| `GET /api/auth/google/login`、`GET /api/auth/google/callback` | public |
+| `POST /api/test/login` | public。`E2E_LOGIN_SECRET` が設定された環境だけ表に入る。ヘッダー `x-e2e-login-secret` が合わなければ 401 |
+| `GET /api/me`、`POST /api/household` | user |
+| `GET /api/household` | household（`caller-scoped`） |
+
+ステージングだけ、環境変数 `EXPOSE_D1_ROWS=1` で、レスポンスに `x-d1-rows-read`（その1リクエストで D1 が読んだ行数）が付く。`db/meter.ts` が D1 のバインディングを包んで数える。
+
 ## モジュール構成
 
 1つのリポジトリ、1つの package にする。Worker と SPA は、`@cloudflare/vite-plugin` で1つの Worker にまとめてデプロイする。
@@ -265,15 +322,18 @@ AI の案そのもの（確認画面で直している途中の内容）はサ�
 ```
 src/shared/        型、zod スキーマ、ドメインの純粋関数（allocateConsumption など）。サーバーとブラウザの両方が import する
 src/server/        Hono の Worker
-  auth/            Google OIDC、セッション
+  app.ts           ルート表から Hono を組み立てる（createApp）
+  auth/            oidc.ts（Google、ID トークンの検証）、session.ts、identity.ts（User と Identity の upsert）、scope.ts（HouseholdScope）
   db/schema.ts     Drizzle のスキーマ。DB の行の型はここから導く
   db/repo/         HouseholdScope を受け取るリポジトリ関数
+  db/meter.ts      D1 の読み取り行数を数える（ステージングだけ）
   commands/        上の表のコマンド
-  routes/          HTTP のルート。入力を zod で解析してコマンドを呼ぶだけにする
+  routes/          HTTP のルート。index.ts がルート表、route.ts が guard。入力を zod で解析してコマンドを呼ぶだけにする
   ai/              外部の AI API の呼び出し（AI の PR で作る）
 src/web/           React の SPA
   screens/         モックの画面ごとに1つ
-migrations/        drizzle-kit が出す SQL
+migrations/        drizzle-kit が出す SQL（番号は 0000 から）
+test/              vitest。Workers のランタイムと D1 のローカルで動く
 e2e/               Playwright
 eval/              AI の評価スクリプト。実データは .gitignore に入れる
 scripts/           probe.ts（速さと D1 の読み取り行数）、check-ledger.ts（I3 の確認）
