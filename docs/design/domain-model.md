@@ -62,6 +62,7 @@ type Session = {
 
 - `GET /api/auth/google/login` が `state` と PKCE の `code_verifier` を作り、`motteru_oidc` という短命（10分）の HttpOnly Cookie に入れて Google へ移す。`redirect_uri` は、リクエストのオリジンに `/api/auth/google/callback` を付けて決める。
 - `GET /api/auth/google/callback` は `state` を Cookie と照らし、コードを ID トークンに替え、`jose` で署名（Google の JWKS）、`aud`、`iss`、`exp` を検証する。User と Identity は冪等に作る（同じ Google アカウントなら、何度でも User 1つ、Identity 1つ）。そのあとセッションを作り、生のトークンを `motteru_session`（HttpOnly、SameSite=Lax、https のときは Secure）に入れる。D1 にはハッシュだけを置く。失敗したときは `/?loginError=1` に戻す。
+- コールバックの CPU 時間を 10ms 以下に保つため、isolate の起動時に `warm()` を走らせて、jose、drizzle、Hono のルーターの初回コストを先に払う（[ADR 0003](../adr/0003-warm-up-at-isolate-start.md)）。drizzle には `schema` を渡さない（`db.query` は使わない）。
 - 認証の結果は `Principal = { user, household | null }`。1回のクエリでセッション、ユーザー、メンバーシップ、世帯をまとめて引く。
 
 ### `GET /api/me`
