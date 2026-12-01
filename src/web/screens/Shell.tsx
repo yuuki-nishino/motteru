@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { HouseholdDto, UserDto } from '../../shared/api'
+import { Inventory } from './Inventory'
 import { Settings } from './Settings'
 
 const TABS = [
@@ -43,6 +44,8 @@ export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 			<main className="body">
 				{current.path === '/settings' ? (
 					<Settings user={user} household={household} onRenamed={onRenamed} onLoggedOut={onLoggedOut} />
+				) : current.path === '/inventory' ? (
+					<Inventory />
 				) : (
 					<div className="card empty">まだ何もありません。</div>
 				)}

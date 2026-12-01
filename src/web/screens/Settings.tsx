@@ -1,6 +1,19 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { type HouseholdDto, type HouseholdResponse, type UserDto, householdNameSchema } from '../../shared/api'
-import { createInvitation, fetchHousehold, logout, renameHousehold, revokeInvitation } from '../api'
+import {
+	createCategory,
+	createInvitation,
+	createStore,
+	deleteCategory,
+	deleteStore,
+	fetchHousehold,
+	logout,
+	renameCategory,
+	renameHousehold,
+	renameStore,
+	revokeInvitation,
+} from '../api'
+import { NameList } from './NameList'
 
 type Props = {
 	user: UserDto
@@ -28,15 +41,18 @@ export function Settings({ user, household, onRenamed, onLoggedOut }: Props) {
 		reload().catch(() => setError('読み込めませんでした。時間をおいて開き直してください。'))
 	}, [reload])
 
-	async function run(action: () => Promise<void>, failure: string) {
+	async function run(action: () => Promise<void>, failure: string): Promise<boolean> {
 		setBusy(true)
 		setError(null)
+		let ok = true
 		try {
 			await action()
 		} catch {
 			setError(failure)
+			ok = false
 		}
 		setBusy(false)
+		return ok
 	}
 
 	function submitName(event: FormEvent) {
@@ -86,6 +102,12 @@ export function Settings({ user, household, onRenamed, onLoggedOut }: Props) {
 			setError('コピーできませんでした。リンクを長押ししてコピーしてください。')
 		}
 	}
+
+	const change = (action: () => Promise<unknown>) =>
+		run(async () => {
+			await action()
+			await reload()
+		}, '変更できませんでした。もう一度お試しください。')
 
 	const leave = () => run(async () => {
 		await logout()
@@ -157,6 +179,33 @@ export function Settings({ user, household, onRenamed, onLoggedOut }: Props) {
 						))}
 					</div>
 				</section>
+			)}
+
+			{data && (
+				<>
+					<NameList
+						title="カテゴリ"
+						noun="カテゴリ"
+						entries={data.categories}
+						busy={busy}
+						deleteMode="move"
+						invalid={setError}
+						onAdd={(name) => change(() => createCategory(name))}
+						onRename={(id, name) => change(() => renameCategory(id, name))}
+						onDelete={(id, moveTo) => change(() => deleteCategory(id, moveTo))}
+					/>
+					<NameList
+						title="よく行く店"
+						noun="店"
+						entries={data.stores}
+						busy={busy}
+						deleteMode="clear"
+						invalid={setError}
+						onAdd={(name) => change(() => createStore(name))}
+						onRename={(id, name) => change(() => renameStore(id, name))}
+						onDelete={(id) => change(() => deleteStore(id))}
+					/>
+				</>
 			)}
 
 			<div className="card list">
