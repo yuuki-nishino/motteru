@@ -381,3 +381,22 @@ describe('test-only expire route', () => {
 		expect((await expire(h, 'unknown', { 'x-e2e-login-secret': secret })).status).toBe(404)
 	})
 })
+
+describe('D1 reads for GET /api/household', () => {
+	const rowsRead = async (h: Harness, cookie: string) => {
+		const res = await h.request('/api/household', h.as(cookie))
+		expect(res.status).toBe(200)
+		return Number(res.headers.get('x-d1-rows-read'))
+	}
+
+	it('do not grow when another household creates many invitations', async () => {
+		const h = harness({ env: { EXPOSE_D1_ROWS: '1' } })
+		const a = await household(h)
+		const b = await h.loginAs(bob)
+		await h.createHouseholdAs(b, 'B家')
+		await invite(h, b)
+		const before = await rowsRead(h, b)
+		for (let i = 0; i < 25; i++) await invite(h, a)
+		expect(await rowsRead(h, b)).toBe(before)
+	})
+})
