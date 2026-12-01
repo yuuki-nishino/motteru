@@ -1,4 +1,3 @@
-// A throwaway RS256 key pair made for startup warm-up only. It signs nothing real and verifies no real login.
 export const WARMUP_AUDIENCE = 'warmup'
 export const WARMUP_ISSUED_AT = new Date('2026-01-01T00:00:00Z')
 export const WARMUP_JWKS = { keys: [{"kty":"RSA","n":"yqRIFV9xC66T9YgaG46VlneMmQnnW6arvNYltOoZH0WA1kZug5vMs2xrnct4p8-0PDM0y6T5CeO8S6mVL0nP8MWOoXGxL6HO85qe6tPmCM1hRjmAzdbJFGyn4-sU5vzZJDJmwcDti4198mQS_2Ak0KGorXve-XD1xIvGB5f43TpbjkYwS1xzmtMnkt_Xc8EA68jhc-Byw-HxwnaLfLRc2_OjUP1iHeW3hS75edJwSQZIP_a24blF-OFFf1i5w7o_TGKA7lnWW7abnMD4PIK0XNJPPEIE0hkDOAJO1RUkxc2g4MLMq036SNC7Pid_A5fc3-GvAxnRSd0dO36R3tyBsw","e":"AQAB","kid":"warmup","alg":"RS256","use":"sig"}] }
