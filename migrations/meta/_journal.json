@@ -8,6 +8,20 @@
       "when": 1796081007058,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796136502981,
+      "tag": "0001_invitation",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796137436860,
+      "tag": "0002_invitation_household_index",
+      "breakpoints": true
     }
   ]
 }

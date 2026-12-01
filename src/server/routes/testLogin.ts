@@ -2,18 +2,12 @@ import { z } from 'zod'
 import { upsertGoogleUser } from '../auth/identity'
 import { createSession, setSessionCookie } from '../auth/session'
 import type { Ctx } from './route'
+import { hasTestSecret } from './testSecret'
 
 const bodySchema = z.object({ subject: z.string().min(1).max(100).optional() })
 
-const digest = async (value: string) =>
-	new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))
-
 export async function testLogin(c: Ctx) {
-	const expected = c.env.E2E_LOGIN_SECRET
-	const given = c.req.header('x-e2e-login-secret')
-	if (!expected || !given) return c.json({ error: 'unauthenticated' }, 401)
-	const [a, b] = await Promise.all([digest(expected), digest(given)])
-	if (!crypto.subtle.timingSafeEqual(a, b)) return c.json({ error: 'unauthenticated' }, 401)
+	if (!(await hasTestSecret(c))) return c.json({ error: 'unauthenticated' }, 401)
 
 	const body = bodySchema.safeParse(await c.req.json().catch(() => ({})))
 	if (!body.success) return c.json({ error: 'invalid_request' }, 400)

@@ -62,6 +62,8 @@ type Session = {
 
 - `GET /api/auth/google/login` が `state` と PKCE の `code_verifier` を作り、`motteru_oidc` という短命（10分）の HttpOnly Cookie に入れて Google へ移す。`redirect_uri` は、リクエストのオリジンに `/api/auth/google/callback` を付けて決める。
 - `GET /api/auth/google/callback` は `state` を Cookie と照らし、コードを ID トークンに替え、`jose` で署名（Google の JWKS）、`aud`、`iss`、`exp` を検証する。User と Identity は冪等に作る（同じ Google アカウントなら、何度でも User 1つ、Identity 1つ）。そのあとセッションを作り、生のトークンを `motteru_session`（HttpOnly、SameSite=Lax、https のときは Secure）に入れる。D1 にはハッシュだけを置く。失敗したときは `/?loginError=1` に戻す。
+- `GET /api/auth/google/login?next=/invite/<token>` の `next` は、`^/invite/[A-Za-z0-9_-]+$` に合うときだけ受け、`motteru_oidc` の Cookie に `state.code_verifier.next` の形で入れる。コールバックは成功したあと、同じ検査をもう一度して `next` に戻す。合わなければ無視して `/`（オープンリダイレクトの対策）。
+- `POST /api/auth/logout`（public）は、Cookie のセッションの行を消し、Cookie を消して 204 を返す。Cookie がなくても 204（冪等）。他のセッションには触らない。
 - コールバックの CPU 時間を 10ms 以下に保つため、isolate の起動時に `warm()` を走らせて、jose、drizzle、Hono のルーターの初回コストを先に払う（[ADR 0003](../adr/0003-warm-up-at-isolate-start.md)）。drizzle には `schema` を渡さない（`db.query` は使わない）。
 - 認証の結果は `Principal = { user, household | null }`。1回のクエリでセッション、ユーザー、メンバーシップ、世帯をまとめて引く。
 
@@ -105,8 +107,9 @@ type Membership = {
 type Invitation = {
 	id: InvitationId
 	householdId: HouseholdId
-	tokenHash: string
+	tokenHash: string            // トークンそのものは保存しない。SHA-256 の16進。一意
 	createdBy: UserId
+	createdAt: Instant
 	expiresAt: Instant
 	state:
 		| { kind: 'pending' }
@@ -116,7 +119,41 @@ type Invitation = {
 }
 ```
 
-招待リンクは1回だけ使えて、7日で切れる（仮決め）。家族が2人以上いれば、人数分つくる。
+招待リンクは1回だけ使えて、7日で切れる（仮決め）。家族が2人以上いれば、人数分つくる。リンクは `${origin}/invite/${token}`。
+
+DB では `state`、`accepted_by`、`accepted_at`、`revoked_at` の4列で `state` の和型を表す。1つの `CHECK` が、状態ごとに入る列を決める。
+
+| `state` | `accepted_by`、`accepted_at` | `revoked_at` |
+|---|---|---|
+| `pending` | null | null |
+| `accepted` | 両方とも not null | null |
+| `revoked` | 両方とも null | not null |
+
+### 招待を受けるとき（PR2 で実装）
+
+`acceptInvitation(db, userId, token, now)` は、1つの D1 batch に3つの文を入れる。
+
+1. `UPDATE invitation SET state = 'accepted', accepted_by = ?, accepted_at = ? WHERE token_hash = ? AND state = 'pending' AND expires_at > now`
+2. `INSERT INTO membership ... SELECT household_id, ?, 'member', ? FROM invitation WHERE token_hash = ? AND state = 'accepted' AND accepted_by = ? AND accepted_at = ?`
+3. `SELECT household.* FROM household JOIN invitation ON invitation.household_id = household.id WHERE token_hash = ? AND state = 'accepted' AND accepted_by = ? AND accepted_at = ?`。`joined` が世帯の DTO を持つので、ルートは世帯を読み直さない
+
+すでに世帯に入っている人は、`membership.user_id` の一意制約で2つ目の文が失敗し、batch ごと巻き戻る。招待は `pending` のまま残り、別の人が使える（I6）。行が増えたら `joined`。増えなかった、または制約で失敗したときは、招待とメンバーシップ（世帯と結合）を1回の batch で読み直して理由を決める。
+
+```ts
+type AcceptResult =
+	| { kind: 'joined'; household: HouseholdDto }
+	| { kind: 'alreadyInHousehold'; household: HouseholdDto } // 同じ人がもう一度開いた。招待の持ち主が自分のリンクを開いた場合も同じで、招待は使われない
+	| { kind: 'unavailable'; reason: 'not_found' | 'expired' | 'used' | 'revoked' }
+	| { kind: 'alreadyMember' }                                // 別の世帯のメンバー
+```
+
+理由は `alreadyInHousehold`、`alreadyMember`、`not_found`、`revoked`、`used`、`expired` の順に決める。どれにも当たらなければ、元のエラーを投げ直す。
+
+`revokeInvitation(db, scope, invitationId, now)` は、`household_id = scope.householdId AND state = 'pending'` を条件にした UPDATE。0行のときは同じ世帯の中で探し、`revoked` なら `'revoked'`（取り消しは冪等）、`accepted` なら `'used'`、なければ `'notFound'` を返す。
+
+`invitation` には `(household_id, state)` のインデックスがある。`getHousehold` の「期限内の `pending`」の読み取りが、ほかの世帯の招待を数えないようにするため。
+
+`getHousehold` は `members`（管理者が先、あとは参加順）と `invitations`（`pending` で期限内のもの、新しい順）を返す。生のトークンは保存しないので、あとからリンクを表示することはできない。
 
 ### カテゴリ・店・品目
 
@@ -236,7 +273,7 @@ type AiUsage = {
 | I3 | 在庫の数の正はロット。イベントはロットの変更と同じ D1 batch で書く | ドメイン関数が「ロットの変更」と「イベントの行」を1つの値で返し、リポジトリが1つの batch で書く | 品目ごとに `sum(delta) == sum(remaining)` を確かめるテストと、`scripts/check-ledger.ts` |
 | I4 | 同じ操作を2回送っても1回分しか反映しない | `stock_event (household_id, request_id)` の一意制約 | 同じ `requestId` を2回送る結合テスト |
 | I5 | 別の世帯のデータは見えず、変えられない | 世帯のデータを持つ表すべてに `household_id` を持たせる。複合外部キー `(household_id, item_id)` で、別の世帯の品目を指せないようにする。サーバーは世帯 ID をセッションから決め、リポジトリは `HouseholdScope` を受け取る関数だけを公開する | ルート一覧からテストを生成し、別の世帯のユーザーで全ルートを叩いて 404 を確かめる（下の「ルート一覧とアクセス区分」） |
-| I6 | v1 では1人1世帯 | `membership.user_id` の一意制約 | 2つ目の世帯の招待を受けると拒否されるテスト |
+| I6 | v1 では1人1世帯 | `membership.user_id` の一意制約。招待を受ける batch が失敗すると、招待の UPDATE も巻き戻る | 2つ目の世帯の招待を受けると 409 になり、招待が `pending` のまま別の人に使えるテスト |
 | I7 | 1つの品目に、未購入のリスト項目は1つまで | `shopping_list_entry (household_id, item_id) WHERE state = 'open'` の部分一意インデックス。追加はすでにあれば何もしない | 2回追加しても1件のテスト |
 | I8 | バーコードは世帯の中で一意 | `item (household_id, barcode) WHERE barcode IS NOT NULL` の部分一意インデックス | スキーマのテスト |
 | I9 | 招待は1回だけ、期限内だけ使える | 受けるときに `state = 'pending' AND expires_at > now` を条件にした UPDATE | 期限切れ、使用済み、取り消し済みの各テスト |
@@ -260,6 +297,7 @@ type AiUsage = {
 | `renameHousehold` | 世帯名 | Household | なし |
 | `createInvitation` | なし | Invitation(pending) | なし |
 | `acceptInvitation` | トークン | Invitation(accepted)、Membership(member) | なし |
+| `revokeInvitation` | 招待の ID | Invitation(revoked) | なし |
 | `createItem` / `updateItem` / `archiveItem` | 品目の項目 | Item | なし |
 | `createCategory` / `renameCategory` / `deleteCategory` | 名前、移し先のカテゴリ | Category。消すときは品目を移し先に移す | なし |
 | `createStore` / `renameStore` / `deleteStore` | 名前 | Store。消すときは品目の `usualStoreId` を null にする | なし |
@@ -300,18 +338,25 @@ AI の案そのもの（確認画面で直している途中の内容）はサ�
 `household` のルートは、`denial` を必ず書く。拒否テストは `denial` を使って別の世帯への呼び出しを作る。
 
 - `denial: (victim) => path`。別の世帯のデータを指す呼び出しを作り、別の世帯のユーザーが呼ぶと 404 を返すことを確かめる。品目の ID などがパスに入るルートはこの形にする。
-- `denial: 'caller-scoped'`。パスに世帯のデータを指す値がなく、呼んだ人の世帯だけを返すルート（`GET /api/household`）。別の世帯のユーザーが呼んでも、その人自身の世帯の応答になり、別の世帯のデータが応答に入っていないことを確かめる。
+- `denial: 'caller-scoped'`。パスに世帯のデータを指す値がなく、呼んだ人の世帯だけを返すルート（`GET /api/household`、`PATCH /api/household`、`POST /api/invitations`）。別の世帯のユーザーが呼んでも、その人自身の世帯の応答になり、別の世帯のデータが応答に入っていないことを確かめる。
 
 どちらの形も、未ログインは 401、世帯のないユーザーは 404 になることを確かめる。生成の仕組み自体は、わざと漏らすルートを渡して検出できることを `test/denial.test.ts` で確かめている。
 
-PR1 の表。
+PR1 と PR2 の表。
 
 | メソッドとパス | access |
 |---|---|
 | `GET /api/auth/google/login`、`GET /api/auth/google/callback` | public |
-| `POST /api/test/login` | public。`E2E_LOGIN_SECRET` が設定された環境だけ表に入る。ヘッダー `x-e2e-login-secret` が合わなければ 401 |
+| `POST /api/auth/logout` | public |
+| `POST /api/test/login`、`POST /api/test/invitations/expire` | public。`E2E_LOGIN_SECRET` が設定された環境だけ表に入る。ヘッダー `x-e2e-login-secret` が合わなければ 401（確認は `routes/testSecret.ts` に1つだけ）。`expire` は本文 `{ token }` の招待の `expires_at` を1秒前にする。E2E で期限切れを作るためだけに使う |
 | `GET /api/me`、`POST /api/household` | user |
+| `POST /api/invitations/:token/accept` | user。200 は `MeResponse`（`joined` と `alreadyInHousehold`）。別の世帯のメンバーは 409 `already_member`。使えない招待は `not_found` が 404、ほかは 409 で、本文は `{ error: 'invitation_unavailable', reason }` |
 | `GET /api/household` | household（`caller-scoped`） |
+| `PATCH /api/household` | household（`caller-scoped`）。本文 `{ name }`、1〜40文字。メンバーなら誰でも変えられる |
+| `POST /api/invitations` | household（`caller-scoped`）。201 `{ id, url, expiresAt }` |
+| `DELETE /api/invitations/:id` | household（`denial: (v) => '/api/invitations/' + v.invitationId`）。204、世帯の中になければ 404、使用済みなら 409 `invitation_used` |
+
+拒否テストの `VictimIds` は `{ householdId, invitationId }`。世帯 A が `POST /api/invitations` で招待を作り、その ID を被害側の値として渡す。
 
 ステージングだけ、環境変数 `EXPOSE_D1_ROWS=1` で、レスポンスに `x-d1-rows-read`（その1リクエストで D1 が読んだ行数）が付く。`db/meter.ts` が D1 のバインディングを包んで数える。
 
@@ -323,7 +368,7 @@ PR1 の表。
 src/shared/        型、zod スキーマ、ドメインの純粋関数（allocateConsumption など）。サーバーとブラウザの両方が import する
 src/server/        Hono の Worker
   app.ts           ルート表から Hono を組み立てる（createApp）
-  auth/            oidc.ts（Google、ID トークンの検証）、session.ts、identity.ts（User と Identity の upsert）、scope.ts（HouseholdScope）
+  auth/            oidc.ts（Google、ID トークンの検証）、session.ts、token.ts（ランダムなトークンと SHA-256 の16進。セッションと招待が使う）、identity.ts（User と Identity の upsert）、scope.ts（HouseholdScope）
   db/schema.ts     Drizzle のスキーマ。DB の行の型はここから導く
   db/repo/         HouseholdScope を受け取るリポジトリ関数
   db/meter.ts      D1 の読み取り行数を数える（ステージングだけ）

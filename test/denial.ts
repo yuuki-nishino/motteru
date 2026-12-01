@@ -12,7 +12,9 @@ export async function checkDenial(route: HouseholdRoute, h: Harness): Promise<st
 	const cookieNone = await h.loginAs({ sub: 'denial-none', email: null, name: 'None' })
 	const a = await (await h.createHouseholdAs(cookieA, 'house-of-A')).json<{ household: { id: string } }>()
 	await h.createHouseholdAs(cookieB, 'house-of-B')
-	const victim = { householdId: a.household.id as never }
+	const invite = await h.request('/api/invitations', h.as(cookieA, { method: 'POST' }))
+	const created = await invite.json<{ id: string }>()
+	const victim = { householdId: a.household.id as never, invitationId: created.id as never }
 	const label = `${route.method} ${route.path}`
 	const call = (cookie: string | null, path: string) =>
 		h.request(path, { method: route.method, ...(cookie ? h.as(cookie) : {}) })
@@ -26,7 +28,7 @@ export async function checkDenial(route: HouseholdRoute, h: Harness): Promise<st
 	if (route.denial === 'caller-scoped') {
 		const res = await call(cookieB, route.path)
 		const text = await res.text()
-		if (text.includes(victim.householdId) || text.includes('house-of-A')) {
+		if (text.includes(victim.householdId) || text.includes(victim.invitationId) || text.includes('house-of-A')) {
 			return `${label}: response for another household leaked household A's data`
 		}
 		return null

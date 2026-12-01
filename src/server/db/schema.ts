@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { check, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
-import type { CategoryId, HouseholdId, IdentityId, Instant, UserId } from '../../shared/ids'
+import { check, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
+import type { CategoryId, HouseholdId, IdentityId, InvitationId, Instant, UserId } from '../../shared/ids'
 
 export const user = sqliteTable('user', {
 	id: text().$type<UserId>().primaryKey(),
@@ -73,4 +73,37 @@ export const category = sqliteTable(
 		sortOrder: integer().notNull(),
 	},
 	(t) => [unique().on(t.householdId, t.id)],
+)
+
+export const invitation = sqliteTable(
+	'invitation',
+	{
+		id: text().$type<InvitationId>().primaryKey(),
+		householdId: text()
+			.$type<HouseholdId>()
+			.notNull()
+			.references(() => household.id),
+		tokenHash: text().notNull().unique(),
+		createdBy: text()
+			.$type<UserId>()
+			.notNull()
+			.references(() => user.id),
+		createdAt: text().$type<Instant>().notNull(),
+		expiresAt: text().$type<Instant>().notNull(),
+		state: text().$type<'pending' | 'accepted' | 'revoked'>().notNull(),
+		acceptedBy: text()
+			.$type<UserId>()
+			.references(() => user.id),
+		acceptedAt: text().$type<Instant>(),
+		revokedAt: text().$type<Instant>(),
+	},
+	(t) => [
+		index('invitation_household_state').on(t.householdId, t.state),
+		check(
+			'invitation_state',
+			sql`(${t.state} = 'pending' AND ${t.acceptedBy} IS NULL AND ${t.acceptedAt} IS NULL AND ${t.revokedAt} IS NULL)
+				OR (${t.state} = 'accepted' AND ${t.acceptedBy} IS NOT NULL AND ${t.acceptedAt} IS NOT NULL AND ${t.revokedAt} IS NULL)
+				OR (${t.state} = 'revoked' AND ${t.revokedAt} IS NOT NULL AND ${t.acceptedBy} IS NULL AND ${t.acceptedAt} IS NULL)`,
+		),
+	],
 )

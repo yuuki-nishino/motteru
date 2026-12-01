@@ -1,11 +1,16 @@
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, sql } from 'drizzle-orm'
 import type { HouseholdResponse } from '../../../shared/api'
+import { toInstant } from '../../../shared/ids'
 import type { HouseholdScope } from '../../auth/scope'
 import type { Db } from '../client'
-import { category, household } from '../schema'
+import { category, household, invitation, membership, user } from '../schema'
 
-export async function getHousehold(db: Db, scope: HouseholdScope): Promise<HouseholdResponse | null> {
-	const [row, categories] = await Promise.all([
+export async function getHousehold(
+	db: Db,
+	scope: HouseholdScope,
+	now: Date,
+): Promise<HouseholdResponse | null> {
+	const [row, categories, members, invitations] = await Promise.all([
 		db
 			.select({ id: household.id, name: household.name, timeZone: household.timeZone })
 			.from(household)
@@ -16,6 +21,23 @@ export async function getHousehold(db: Db, scope: HouseholdScope): Promise<House
 			.from(category)
 			.where(eq(category.householdId, scope.householdId))
 			.orderBy(asc(category.sortOrder)),
+		db
+			.select({ userId: user.id, displayName: user.displayName, role: membership.role })
+			.from(membership)
+			.innerJoin(user, eq(user.id, membership.userId))
+			.where(eq(membership.householdId, scope.householdId))
+			.orderBy(sql`${membership.role} = 'owner' DESC`, asc(membership.joinedAt)),
+		db
+			.select({ id: invitation.id, expiresAt: invitation.expiresAt })
+			.from(invitation)
+			.where(
+				and(
+					eq(invitation.householdId, scope.householdId),
+					eq(invitation.state, 'pending'),
+					gt(invitation.expiresAt, toInstant(now)),
+				),
+			)
+			.orderBy(desc(invitation.createdAt)),
 	])
-	return row ? { household: row, categories } : null
+	return row ? { household: row, categories, members, invitations } : null
 }

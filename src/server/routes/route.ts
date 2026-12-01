@@ -2,12 +2,12 @@ import type { Context, MiddlewareHandler } from 'hono'
 import { type HouseholdScope, scopeFor } from '../auth/scope'
 import { type Principal, findPrincipal, sessionToken } from '../auth/session'
 import type { AppEnv } from '../app-env'
-import type { HouseholdId } from '../../shared/ids'
+import type { HouseholdId, InvitationId } from '../../shared/ids'
 
 export type Ctx = Context<AppEnv>
 type Reply = Response | Promise<Response>
 
-export type VictimIds = { householdId: HouseholdId }
+export type VictimIds = { householdId: HouseholdId; invitationId: InvitationId }
 
 export type Denial = 'caller-scoped' | ((victim: VictimIds) => string)
 
