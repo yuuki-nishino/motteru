@@ -257,6 +257,7 @@ type AiUsage = {
 | コマンド | 入力 | 変わるデータ | イベント |
 |---|---|---|---|
 | `createHousehold` | 世帯名 | Household、Membership(owner)、初期カテゴリ4件 | なし |
+| `renameHousehold` | 世帯名 | Household | なし |
 | `createInvitation` | なし | Invitation(pending) | なし |
 | `acceptInvitation` | トークン | Invitation(accepted)、Membership(member) | なし |
 | `createItem` / `updateItem` / `archiveItem` | 品目の項目 | Item | なし |

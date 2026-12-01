@@ -9,7 +9,7 @@ PR4 を入れた時点で、家で手入力の在庫管理を始められる。P
 | PR | 中身 | 依存 | trunk から分けられるか |
 |---|---|---|---|
 | PR1 | 基盤、Google ログイン、世帯を作る、公開 URL | なし | はい |
-| PR2 | 招待リンクで参加、メンバー一覧、ログアウト | PR1 | PR1 のあと、PR3 と並行できる |
+| PR2 | 招待リンクで参加、メンバー一覧、ログアウト、世帯名の変更 | PR1 | PR1 のあと、PR3 と並行できる |
 | PR3 | カテゴリ・店・品目の手入力と在庫一覧 | PR1 | PR1 のあと、PR2 と並行できる |
 | PR4 | 在庫ロットと増減（＋／−、詳細、使い切った、数を0） | PR3 | いいえ |
 | PR5 | ホーム（期限が近いもの、最低数を下回った必需品） | PR4 | いいえ |
@@ -103,15 +103,15 @@ PR1 で作り、以後の PR が使う。
 - [ ] 性能：`GET /api/me` の p95（probe、日本の回線から）。基準は初回なのでなし。500ms を超えたら落とす。ログインのコールバックの CPU 時間（`wrangler tail`）。10ms を超えたら落とす
 - [ ] ADR 0001 の「PR1 で確かめること」4項目の結果を PR に書く。1つでも外れたら、PR2 に進む前に ADR を見直す
 
-## PR2. 招待リンクで参加、メンバー一覧、ログアウト
+## PR2. 招待リンクで参加、メンバー一覧、ログアウト、世帯名の変更
 
 担当：
 
 **目的**。家族が招待リンクで同じ世帯に入れる。
 
 - [ ] 依存：PR1
-- [ ] 触るファイル：`src/server/db/schema.ts`（invitation）、`src/server/commands/createInvitation.ts`、`src/server/commands/acceptInvitation.ts`、`src/server/routes/invitations.ts`、`src/web/screens/Settings.tsx`（メンバーと招待、ログアウト）、`src/web/screens/Invite.tsx`、`migrations/`、`e2e/invite.spec.ts`
-- [ ] 作るもの：招待の作成（7日、1回だけ）、リンクを開く → ログイン → 参加、設定のメンバー一覧、ログアウト
+- [ ] 触るファイル：`src/server/db/schema.ts`（invitation）、`src/server/commands/createInvitation.ts`、`src/server/commands/acceptInvitation.ts`、`src/server/commands/renameHousehold.ts`、`src/server/routes/invitations.ts`、`src/web/screens/Settings.tsx`（世帯名、メンバーと招待、ログアウト）、`src/web/screens/Invite.tsx`、`migrations/`、`e2e/invite.spec.ts`
+- [ ] 作るもの：招待の作成（7日、1回だけ）、リンクを開く → ログイン → 参加、設定のメンバー一覧、ログアウト、設定で世帯名を変える（`renameHousehold`）
 - [ ] 見える結果：設定で「メンバーを招待」を押すと共有シートが出る。受け取った人がリンクを開いてログインすると、同じ世帯のホームが出る
 
 受け入れ条件
@@ -119,11 +119,12 @@ PR1 で作り、以後の PR が使う。
 - [ ] 期限切れ、使用済み、取り消し済みのリンクは、参加できない理由を出す
 - [ ] すでに別の世帯に入っている人は参加できない（I6）
 - [ ] 招待トークンは DB にハッシュだけを置く
+- [ ] 世帯のメンバーなら誰でも世帯名を変えられる。空の名前は受け付けない
 
 検証
 
 - [ ] 単体：招待の状態ごとの受け入れ可否。2回受けても Membership は1つ
-- [ ] 単体：拒否テスト。別の世帯の招待を取り消せないこと（生成されたテストに招待のルートが加わる）
+- [ ] 単体：拒否テスト。別の世帯の招待を取り消せないこと（生成されたテストに招待のルートが加わる）。世帯名の変更は自分の世帯だけに効くこと
 - [ ] ライブ：ステージングで Playwright（390px）。ユーザー A が招待を作る → ユーザー B がリンクを開いてログイン → B の設定に A と B が出る。期限を過ぎたリンクではエラーが出る
 - [ ] ライブ：私の招待で、家族が自分のスマホから本番の世帯に入る
 - [ ] 性能：`POST /api/invitations/:token/accept` の p95。PR1 の `GET /api/me` の基準に 200ms を足した値を超えたら落とす
