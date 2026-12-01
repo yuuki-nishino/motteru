@@ -13,7 +13,7 @@ export const testEnv = (overrides: Partial<Env> = {}): Env => ({
 })
 
 export async function resetDb() {
-	for (const table of ['invitation', 'session', 'category', 'membership', 'household', 'identity', 'user']) {
+	for (const table of ['item', 'store', 'invitation', 'session', 'category', 'membership', 'household', 'identity', 'user']) {
 		await workerEnv.DB.prepare(`DELETE FROM ${table}`).run()
 	}
 }

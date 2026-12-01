@@ -2,12 +2,19 @@ import type { Context, MiddlewareHandler } from 'hono'
 import { type HouseholdScope, scopeFor } from '../auth/scope'
 import { type Principal, findPrincipal, sessionToken } from '../auth/session'
 import type { AppEnv } from '../app-env'
-import type { HouseholdId, InvitationId } from '../../shared/ids'
+import type { CategoryId, HouseholdId, InvitationId, ItemId, StoreId } from '../../shared/ids'
 
 export type Ctx = Context<AppEnv>
 type Reply = Response | Promise<Response>
 
-export type VictimIds = { householdId: HouseholdId; invitationId: InvitationId }
+export type VictimIds = {
+	householdId: HouseholdId
+	invitationId: InvitationId
+	categoryId: CategoryId
+	otherCategoryId: CategoryId
+	storeId: StoreId
+	itemId: ItemId
+}
 
 export type Denial = 'caller-scoped' | ((victim: VictimIds) => string)
 
@@ -17,7 +24,12 @@ export type RouteDef = Base &
 	(
 		| { access: 'public'; handler: (c: Ctx) => Reply }
 		| { access: 'user'; handler: (c: Ctx, principal: Principal) => Reply }
-		| { access: 'household'; handler: (c: Ctx, scope: HouseholdScope) => Reply; denial: Denial }
+		| {
+			access: 'household'
+			handler: (c: Ctx, scope: HouseholdScope) => Reply
+			denial: Denial
+			denialBody?: (victim: VictimIds) => unknown
+		}
 	)
 
 export const guard =

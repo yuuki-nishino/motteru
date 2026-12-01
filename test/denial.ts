@@ -1,4 +1,4 @@
-import type { RouteDef } from '../src/server/routes/route'
+import type { RouteDef, VictimIds } from '../src/server/routes/route'
 import type { Harness } from './helpers'
 
 type HouseholdRoute = Extract<RouteDef, { access: 'household' }>
@@ -12,12 +12,36 @@ export async function checkDenial(route: HouseholdRoute, h: Harness): Promise<st
 	const cookieNone = await h.loginAs({ sub: 'denial-none', email: null, name: 'None' })
 	const a = await (await h.createHouseholdAs(cookieA, 'house-of-A')).json<{ household: { id: string } }>()
 	await h.createHouseholdAs(cookieB, 'house-of-B')
-	const invite = await h.request('/api/invitations', h.as(cookieA, { method: 'POST' }))
-	const created = await invite.json<{ id: string }>()
-	const victim = { householdId: a.household.id as never, invitationId: created.id as never }
+	const json = { 'content-type': 'application/json' }
+	const post = async <T>(path: string, body?: unknown) =>
+		(await h.request(path, h.as(cookieA, { method: 'POST', headers: json, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }))).json<T>()
+	const invite = await post<{ id: string }>('/api/invitations')
+	const inventory = await (await h.request('/api/inventory', h.as(cookieA))).json<{ categories: { id: string }[] }>()
+	const [categoryId, otherCategoryId] = inventory.categories.map((category) => category.id)
+	const store = await post<{ id: string }>('/api/stores', { name: 'victim-store' })
+	const item = await post<{ id: string }>('/api/items', {
+		name: '牛乳',
+		unit: '本',
+		categoryId,
+		usualStoreId: store.id,
+		minQuantity: null,
+	})
+	const victim: VictimIds = {
+		householdId: a.household.id as never,
+		invitationId: invite.id as never,
+		categoryId: categoryId as never,
+		otherCategoryId: otherCategoryId as never,
+		storeId: store.id as never,
+		itemId: item.id as never,
+	}
 	const label = `${route.method} ${route.path}`
+	const body = route.denialBody?.(victim)
 	const call = (cookie: string | null, path: string) =>
-		h.request(path, { method: route.method, ...(cookie ? h.as(cookie) : {}) })
+		h.request(path, {
+			method: route.method,
+			...(cookie ? h.as(cookie) : {}),
+			...(body === undefined ? {} : { headers: { ...json, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) }),
+		})
 
 	const anon = await call(null, route.path)
 	if (anon.status !== 401) return `${label}: anonymous got ${anon.status}, expected 401`
@@ -28,7 +52,8 @@ export async function checkDenial(route: HouseholdRoute, h: Harness): Promise<st
 	if (route.denial === 'caller-scoped') {
 		const res = await call(cookieB, route.path)
 		const text = await res.text()
-		if (text.includes(victim.householdId) || text.includes(victim.invitationId) || text.includes('house-of-A')) {
+		const leaked = [victim.householdId, victim.invitationId, victim.categoryId, victim.storeId, victim.itemId, 'house-of-A', 'victim-store']
+		if (leaked.some((value) => text.includes(value))) {
 			return `${label}: response for another household leaked household A's data`
 		}
 		return null

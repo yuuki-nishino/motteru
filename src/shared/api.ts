@@ -1,5 +1,13 @@
 import { z } from 'zod'
-import { categoryIdSchema, householdIdSchema, instantSchema, invitationIdSchema, userIdSchema } from './ids'
+import {
+	categoryIdSchema,
+	householdIdSchema,
+	instantSchema,
+	invitationIdSchema,
+	itemIdSchema,
+	storeIdSchema,
+	userIdSchema,
+} from './ids'
 
 export const userSchema = z.object({
 	id: userIdSchema,
@@ -20,6 +28,46 @@ export const categorySchema = z.object({
 	sortOrder: z.number().int(),
 })
 export type CategoryDto = z.infer<typeof categorySchema>
+
+export const storeSchema = z.object({
+	id: storeIdSchema,
+	name: z.string(),
+	sortOrder: z.number().int(),
+})
+export type StoreDto = z.infer<typeof storeSchema>
+
+export const listNameSchema = z.string().trim().min(1).max(30)
+export const nameRequestSchema = z.object({ name: listNameSchema })
+
+export const itemSchema = z.object({
+	id: itemIdSchema,
+	name: z.string(),
+	unit: z.string(),
+	categoryId: categoryIdSchema,
+	usualStoreId: storeIdSchema.nullable(),
+	minQuantity: z.number().int().min(1).nullable(),
+})
+export type ItemDto = z.infer<typeof itemSchema>
+
+export const itemRequestSchema = z.object({
+	name: z.string().trim().min(1).max(60),
+	unit: z.string().trim().min(1).max(10),
+	categoryId: categoryIdSchema,
+	usualStoreId: storeIdSchema.nullable(),
+	minQuantity: z.number().int().min(1).max(999).nullable(),
+})
+export type ItemRequest = z.input<typeof itemRequestSchema>
+export type ItemFields = z.infer<typeof itemRequestSchema>
+
+export const inventoryItemSchema = itemSchema.extend({ quantity: z.number().int().min(0) })
+export type InventoryItemDto = z.infer<typeof inventoryItemSchema>
+
+export const inventoryResponseSchema = z.object({
+	items: z.array(inventoryItemSchema),
+	categories: z.array(categorySchema),
+	stores: z.array(storeSchema),
+})
+export type InventoryResponse = z.infer<typeof inventoryResponseSchema>
 
 export const meResponseSchema = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('needsHousehold'), user: userSchema }),
@@ -49,6 +97,7 @@ export type PendingInvitationDto = z.infer<typeof pendingInvitationSchema>
 export const householdResponseSchema = z.object({
 	household: householdSchema,
 	categories: z.array(categorySchema),
+	stores: z.array(storeSchema),
 	members: z.array(memberSchema),
 	invitations: z.array(pendingInvitationSchema),
 })
