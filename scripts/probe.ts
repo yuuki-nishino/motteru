@@ -2,7 +2,8 @@ export {}
 const baseUrl = process.env.BASE_URL
 if (!baseUrl) throw new Error('BASE_URL is required')
 const RUNS = 20
-const ENDPOINTS = ['/api/me', '/api/household']
+const ENDPOINTS = ['/api/me', '/api/household', '/api/inventory']
+const SEED_ITEMS = 200
 
 const loginHeaders = (): Record<string, string> => {
 	const secret = process.env.E2E_LOGIN_SECRET
@@ -26,7 +27,33 @@ async function sessionCookie(): Promise<string> {
 		headers: { cookie, 'content-type': 'application/json' },
 		body: JSON.stringify({ name: 'probe' }),
 	})
+	await seedItems(cookie)
 	return cookie
+}
+
+async function seedItems(cookie: string) {
+	const headers = { cookie, 'content-type': 'application/json' }
+	const inventory = (await (await fetch(`${baseUrl}/api/inventory`, { headers })).json()) as { categories: { id: string }[] }
+	const categories = inventory.categories.map((c) => c.id)
+	for (let start = 0; start < SEED_ITEMS; start += 10) {
+		await Promise.all(
+			Array.from({ length: 10 }, async (_, i) => {
+				const n = start + i
+				const res = await fetch(`${baseUrl}/api/items`, {
+					method: 'POST',
+					headers,
+					body: JSON.stringify({
+						name: `品目${n}`,
+						unit: '個',
+						categoryId: categories[n % categories.length],
+						usualStoreId: null,
+						minQuantity: n % 3 === 0 ? 2 : null,
+					}),
+				})
+				if (!res.ok) throw new Error(`seeding item ${n} returned ${res.status}`)
+			}),
+		)
+	}
 }
 
 async function freshInviteToken(cookie: string): Promise<string> {
@@ -40,7 +67,7 @@ const percentile = (sorted: number[], p: number) =>
 	sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)] ?? NaN
 
 const cookie = await sessionCookie()
-console.log(`BASE_URL=${baseUrl} runs=${RUNS}`)
+console.log(`BASE_URL=${baseUrl} runs=${RUNS}${process.env.PROBE_COOKIE ? '' : ` items=${SEED_ITEMS}`}`)
 console.log('endpoint'.padEnd(32), 'p50(ms)'.padStart(8), 'p95(ms)'.padStart(8), 'rows_read(max)'.padStart(15))
 
 type Timed = { res: Response; ms: number }
