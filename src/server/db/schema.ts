@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
+import { check, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
 import type { CategoryId, HouseholdId, IdentityId, InvitationId, Instant, UserId } from '../../shared/ids'
 
 export const user = sqliteTable('user', {
@@ -98,6 +98,7 @@ export const invitation = sqliteTable(
 		revokedAt: text().$type<Instant>(),
 	},
 	(t) => [
+		index('invitation_household_state').on(t.householdId, t.state),
 		check(
 			'invitation_state',
 			sql`(${t.state} = 'pending' AND ${t.acceptedBy} IS NULL AND ${t.acceptedAt} IS NULL AND ${t.revokedAt} IS NULL)

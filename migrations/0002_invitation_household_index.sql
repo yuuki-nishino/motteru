@@ -1,0 +1,1 @@
+CREATE INDEX `invitation_household_state` ON `invitation` (`household_id`,`state`);
