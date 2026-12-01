@@ -69,6 +69,8 @@ export async function consume(
 			}
 			const allocation = allocateConsumption(itemLots, line.amount.quantity)
 			if (allocation.kind === 'insufficient_stock') {
+				const duplicate = await findDuplicate(db, scope, input.requestId)
+				if (duplicate) return { kind: 'duplicate', items: duplicate }
 				return { kind: 'insufficient_stock', itemId: line.itemId, available: allocation.available }
 			}
 			for (const { lotId, take } of allocation.takes) plan.push({ itemId: line.itemId, lotId, take })

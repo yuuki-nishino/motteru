@@ -223,6 +223,18 @@ describe('consume', () => {
 		expect(await ledger(milk.id)).toEqual({ remaining: 3, delta: 3 })
 	})
 
+	it('answers a repeated requestId with the current quantity even when that amount is no longer in stock', async () => {
+		const a = await household(harness(), 'alice')
+		const milk = await a.item({ name: '牛乳' })
+		await a.restock(milk.id, 2, null)
+		const requestId = crypto.randomUUID()
+		expect((await a.minus(milk.id, 2, requestId)).status).toBe(200)
+		const second = await a.minus(milk.id, 2, requestId)
+		expect(second.status).toBe(200)
+		expect((await parse(second)).items).toEqual([{ itemId: milk.id, quantity: 0 }])
+		expect(await ledger(milk.id)).toEqual({ remaining: 0, delta: 0 })
+	})
+
 	it('404s for items of another household or archived ones, before looking at stock', async () => {
 		const h = harness()
 		const a = await household(h, 'alice')
