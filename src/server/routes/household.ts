@@ -7,7 +7,7 @@ import { getHousehold } from '../db/repo/households'
 import type { Ctx } from './route'
 
 export async function getHouseholdRoute(c: Ctx, scope: HouseholdScope) {
-	const body = await getHousehold(c.var.db, scope)
+	const body = await getHousehold(c.var.db, scope, c.var.deps.now())
 	return body ? c.json(body) : c.json({ error: 'not_found' }, 404)
 }
 
