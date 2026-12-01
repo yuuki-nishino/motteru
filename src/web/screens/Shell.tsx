@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { HouseholdDto } from '../../shared/api'
+import type { HouseholdDto, UserDto } from '../../shared/api'
+import { Settings } from './Settings'
 
 const TABS = [
 	{ path: '/', label: 'ホーム' },
@@ -11,7 +12,14 @@ const TABS = [
 const today = () =>
 	new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Tokyo' }).format(new Date())
 
-export function Shell({ household }: { household: HouseholdDto }) {
+type Props = {
+	user: UserDto
+	household: HouseholdDto
+	onRenamed: (household: HouseholdDto) => void
+	onLoggedOut: () => void
+}
+
+export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 	const [path, setPath] = useState(location.pathname)
 
 	useEffect(() => {
@@ -33,7 +41,11 @@ export function Shell({ household }: { household: HouseholdDto }) {
 				{current.path === '/' && <span className="sub">{today()}</span>}
 			</header>
 			<main className="body">
-				<div className="card empty">まだ何もありません。</div>
+				{current.path === '/settings' ? (
+					<Settings user={user} household={household} onRenamed={onRenamed} onLoggedOut={onLoggedOut} />
+				) : (
+					<div className="card empty">まだ何もありません。</div>
+				)}
 			</main>
 			<nav className="tabs" aria-label="メイン">
 				{TABS.map((tab) => (

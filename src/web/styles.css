@@ -34,3 +34,18 @@ a { color: #1F6F5C; }
 	font: inherit; font-size: 16px; background: #fff;
 }
 .error { color: #9B1C12; font-size: 13px; margin: 0; }
+.sec h2 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #5E5D58; }
+.card.list { padding: 0; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 12px; padding: 6px 14px; border-top: 1px solid #EEEDE8; min-height: 52px; }
+.row:first-child { border-top: 0; }
+.nm { flex: 1; font-weight: 500; display: flex; flex-direction: column; gap: 2px; }
+.av {
+	width: 32px; height: 32px; border-radius: 16px; background: #DDEBE6; color: #1F6F5C;
+	font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center;
+}
+.lnk {
+	min-height: 44px; display: inline-flex; align-items: center; font: inherit; font-size: 14px; font-weight: 600;
+	color: #1F6F5C; background: transparent; border: 0; padding: 0 4px; cursor: pointer;
+}
+.lnk:disabled { opacity: 0.6; cursor: default; }
+.grow { flex: 1; min-width: 0; }
