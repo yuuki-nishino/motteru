@@ -131,17 +131,18 @@ DB では `state`、`accepted_by`、`accepted_at`、`revoked_at` の4列で `sta
 
 ### 招待を受けるとき（PR2 で実装）
 
-`acceptInvitation(db, userId, token, now)` は、1つの D1 batch に2つの文を入れる。
+`acceptInvitation(db, userId, token, now)` は、1つの D1 batch に3つの文を入れる。
 
 1. `UPDATE invitation SET state = 'accepted', accepted_by = ?, accepted_at = ? WHERE token_hash = ? AND state = 'pending' AND expires_at > now`
 2. `INSERT INTO membership ... SELECT household_id, ?, 'member', ? FROM invitation WHERE token_hash = ? AND state = 'accepted' AND accepted_by = ? AND accepted_at = ?`
+3. `SELECT household.* FROM household JOIN invitation ON invitation.household_id = household.id WHERE token_hash = ? AND state = 'accepted' AND accepted_by = ? AND accepted_at = ?`。`joined` が世帯の DTO を持つので、ルートは世帯を読み直さない
 
-すでに世帯に入っている人は、`membership.user_id` の一意制約で2つ目の文が失敗し、batch ごと巻き戻る。招待は `pending` のまま残り、別の人が使える（I6）。行が増えたら `joined`。増えなかった、または制約で失敗したときは、招待とメンバーシップを読み直して理由を決める。
+すでに世帯に入っている人は、`membership.user_id` の一意制約で2つ目の文が失敗し、batch ごと巻き戻る。招待は `pending` のまま残り、別の人が使える（I6）。行が増えたら `joined`。増えなかった、または制約で失敗したときは、招待とメンバーシップ（世帯と結合）を1回の batch で読み直して理由を決める。
 
 ```ts
 type AcceptResult =
-	| { kind: 'joined'; householdId: HouseholdId }
-	| { kind: 'alreadyInHousehold'; householdId: HouseholdId } // 同じ人がもう一度開いた。招待の持ち主が自分のリンクを開いた場合も同じで、招待は使われない
+	| { kind: 'joined'; household: HouseholdDto }
+	| { kind: 'alreadyInHousehold'; household: HouseholdDto } // 同じ人がもう一度開いた。招待の持ち主が自分のリンクを開いた場合も同じで、招待は使われない
 	| { kind: 'unavailable'; reason: 'not_found' | 'expired' | 'used' | 'revoked' }
 	| { kind: 'alreadyMember' }                                // 別の世帯のメンバー
 ```
@@ -149,6 +150,8 @@ type AcceptResult =
 理由は `alreadyInHousehold`、`alreadyMember`、`not_found`、`revoked`、`used`、`expired` の順に決める。どれにも当たらなければ、元のエラーを投げ直す。
 
 `revokeInvitation(db, scope, invitationId, now)` は、`household_id = scope.householdId AND state = 'pending'` を条件にした UPDATE。0行のときは同じ世帯の中で探し、`revoked` なら `'revoked'`（取り消しは冪等）、`accepted` なら `'used'`、なければ `'notFound'` を返す。
+
+`invitation` には `(household_id, state)` のインデックスがある。`getHousehold` の「期限内の `pending`」の読み取りが、ほかの世帯の招待を数えないようにするため。
 
 `getHousehold` は `members`（管理者が先、あとは参加順）と `invitations`（`pending` で期限内のもの、新しい順）を返す。生のトークンは保存しないので、あとからリンクを表示することはできない。
 
