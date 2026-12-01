@@ -105,7 +105,7 @@ PR1 で作り、以後の PR が使う。
 
 ## PR2. 招待リンクで参加、メンバー一覧、ログアウト、世帯名の変更
 
-担当：
+担当：Claude Code（poteto-mode。実装は pstack:poteto-agent、Sonnet high）
 
 **目的**。家族が招待リンクで同じ世帯に入れる。
 
