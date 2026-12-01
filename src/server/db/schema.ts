@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { check, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
-import type { CategoryId, HouseholdId, IdentityId, InvitationId, Instant, UserId } from '../../shared/ids'
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import type { CategoryId, HouseholdId, IdentityId, InvitationId, Instant, ItemId, StoreId, UserId } from '../../shared/ids'
 
 export const user = sqliteTable('user', {
 	id: text().$type<UserId>().primaryKey(),
@@ -73,6 +73,51 @@ export const category = sqliteTable(
 		sortOrder: integer().notNull(),
 	},
 	(t) => [unique().on(t.householdId, t.id)],
+)
+
+export const store = sqliteTable(
+	'store',
+	{
+		id: text().$type<StoreId>().primaryKey(),
+		householdId: text()
+			.$type<HouseholdId>()
+			.notNull()
+			.references(() => household.id),
+		name: text().notNull(),
+		sortOrder: integer().notNull(),
+	},
+	(t) => [unique().on(t.householdId, t.id)],
+)
+
+export const item = sqliteTable(
+	'item',
+	{
+		id: text().$type<ItemId>().primaryKey(),
+		householdId: text()
+			.$type<HouseholdId>()
+			.notNull()
+			.references(() => household.id),
+		name: text().notNull(),
+		unit: text().notNull(),
+		categoryId: text().$type<CategoryId>().notNull(),
+		usualStoreId: text().$type<StoreId>(),
+		minQuantity: integer(),
+		barcode: text(),
+		createdAt: text().$type<Instant>().notNull(),
+		updatedAt: text().$type<Instant>().notNull(),
+		archivedAt: text().$type<Instant>(),
+	},
+	(t) => [
+		unique().on(t.householdId, t.id),
+		foreignKey({ columns: [t.householdId, t.categoryId], foreignColumns: [category.householdId, category.id] }),
+		foreignKey({ columns: [t.householdId, t.usualStoreId], foreignColumns: [store.householdId, store.id] }),
+		uniqueIndex('item_household_barcode')
+			.on(t.householdId, t.barcode)
+			.where(sql`${t.barcode} IS NOT NULL`),
+		index('item_household_category').on(t.householdId, t.categoryId),
+		index('item_household_store').on(t.householdId, t.usualStoreId),
+		check('item_min_quantity', sql`${t.minQuantity} IS NULL OR ${t.minQuantity} >= 1`),
+	],
 )
 
 export const invitation = sqliteTable(
