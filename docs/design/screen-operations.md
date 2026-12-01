@@ -16,7 +16,12 @@
 
 | 操作 | コマンド | 変わるデータ | イベント |
 |---|---|---|---|
-| 検索、カテゴリで絞り込み、並び替え | 読むだけ | なし。v1 の品目数ならクライアントで絞り込む | なし |
+| 開く | 読むだけ | なし。`GET /api/inventory` で品目、カテゴリ、店を読む。PR3 の個数は常に 0 | なし |
+| 検索、カテゴリで絞り込み、並び替え | 読むだけ | なし。v1 の品目数ならクライアントで絞り込む。並び順は名前順とカテゴリ順（期限が近い順は PR4） | なし |
+| 「＋ 追加」で品目を登録する | `createItem` | Item。名前、単位、カテゴリ、最低数（空なら必需品にしない）、普段買う店 | なし |
+| 行を押す（PR3） | 読むだけ | なし。品目の編集フォームを開く。詳細画面は PR4 で作り、行を押すとそちらへ移す | なし |
+| フォームで保存する | `updateItem` | Item | なし |
+| フォームの「この品目を消す」 | `archiveItem` | Item のアーカイブ。一覧から消える | なし |
 | 行の ＋ | `restock`（個数1、期限なし、購入日は今日、source `manual`） | Lot を1つ追加 | `restock` |
 | 行の − | `consume`（個数1、source `manual`） | 期限が近いロットの `remaining` を1減らす。個数が0のときは押せない | `consume` |
 | 行を押す | 読むだけ | なし。品目の詳細へ移る | なし |
@@ -85,8 +90,10 @@
 | 招待の「取り消す」 | `revokeInvitation` | Invitation(revoked)。取り消した招待を開くと「取り消された」と出る | なし |
 | 招待リンクを開いてログインする | `acceptInvitation` | Invitation(accepted)、Membership(member)。使えないリンクは、期限切れ・使用済み・取り消し済み・見つからない・すでに別の世帯、のどれかを画面に出す | なし |
 | 世帯名を変える | `renameHousehold` | Household。メンバーなら誰でも変えられる | なし |
-| カテゴリの追加・編集 | `createCategory`、`renameCategory`、`deleteCategory` | Category。消すときは移し先を選ばせる | なし |
-| 店の追加・編集 | `createStore`、`renameStore`、`deleteStore` | Store。消すと、その店の品目は「店未設定」になる | なし |
+| カテゴリの追加・名前の変更 | `createCategory`、`renameCategory` | Category | なし |
+| カテゴリを消す | `deleteCategory` | Category。編集の中で品目の移し先を選ばせ、その品目を移す。カテゴリが1つだけのときは消せない | なし |
+| 店の追加・名前の変更 | `createStore`、`renameStore` | Store | なし |
+| 店を消す | `deleteStore` | Store。その店の品目は「店未設定」になる | なし |
 | 「ログアウト」 | セッションを消す | Session | なし |
 
 ## 初めてログインしたとき（モックにない画面）
