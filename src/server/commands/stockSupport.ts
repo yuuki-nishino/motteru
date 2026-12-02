@@ -6,7 +6,7 @@ import type { HouseholdScope } from '../auth/scope'
 import type { Db } from '../db/client'
 import { lot, stockEvent, stockEventLine } from '../db/schema'
 
-export const MAX_RETRIES = 3
+export const MAX_RETRIES = 12
 
 export type Statements = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]
 
@@ -59,4 +59,12 @@ export async function findDuplicate(
 		items.map((row) => row.itemId),
 		quantities,
 	)
+}
+
+export async function eventExists(db: Db, scope: HouseholdScope, requestId: string): Promise<boolean> {
+	const [found] = await db
+		.select({ id: stockEvent.id })
+		.from(stockEvent)
+		.where(and(eq(stockEvent.householdId, scope.householdId), eq(stockEvent.requestId, requestId)))
+	return found !== undefined
 }

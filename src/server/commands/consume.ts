@@ -58,7 +58,10 @@ export async function consume(
 				.from(lot)
 				.where(and(eq(lot.householdId, scope.householdId), sql`${lot.itemId} IN ${inIds(itemIds)}`, openLot)),
 		])
-		if (found.length !== itemIds.length) return { kind: 'itemNotFound' }
+		if (found.length !== itemIds.length) {
+			const duplicate = await findDuplicate(db, scope, input.requestId)
+			return duplicate ? { kind: 'duplicate', items: duplicate } : { kind: 'itemNotFound' }
+		}
 
 		const plan: Planned[] = []
 		for (const line of input.lines) {

@@ -235,6 +235,16 @@ describe('consume', () => {
 		expect(await ledger(milk.id)).toEqual({ remaining: 0, delta: 0 })
 	})
 
+	it('answers a repeated requestId as a duplicate after the item was archived', async () => {
+		const a = await household(harness(), 'alice')
+		const milk = await a.item({ name: '牛乳' })
+		await a.restock(milk.id, 3, null)
+		const requestId = crypto.randomUUID()
+		expect((await a.minus(milk.id, 1, requestId)).status).toBe(200)
+		await a.send('DELETE', `/api/items/${milk.id}`)
+		expect((await a.minus(milk.id, 1, requestId)).status).toBe(200)
+	})
+
 	it('404s for items of another household or archived ones, before looking at stock', async () => {
 		const h = harness()
 		const a = await household(h, 'alice')
@@ -265,6 +275,15 @@ describe('consume', () => {
 const ID = '00000000-0000-4000-8000-000000000001'
 
 describe('concurrent consumption', () => {
+	it('serves 12 simultaneous minuses on 12 one-unit lots without a spurious conflict', async () => {
+		const a = await household(harness(), 'alice')
+		const milk = await a.item({ name: '牛乳' })
+		for (let day = 1; day <= 12; day++) await a.restock(milk.id, 1, `2026-12-${String(day).padStart(2, '0')}`)
+		const results = await Promise.all(Array.from({ length: 12 }, () => a.minus(milk.id, 1)))
+		expect(results.map((r) => r.status)).toEqual(Array(12).fill(200))
+		expect(await ledger(milk.id)).toEqual({ remaining: 0, delta: 0 })
+	})
+
 	it('10 simultaneous minus on a stock of 5: exactly 5 succeed, 5 are insufficient, remaining stops at 0', async () => {
 		const a = await household(harness(), 'alice')
 		const milk = await a.item({ name: '牛乳' })
@@ -325,7 +344,7 @@ describe('concurrent consumption', () => {
 		const h = harness()
 		const a = await household(h, 'alice')
 		const milk = await a.item({ name: '牛乳' })
-		for (const day of ['01', '02', '03', '04', '05']) await a.restock(milk.id, 1, `2026-12-${day}`)
+		for (let day = 1; day <= 15; day++) await a.restock(milk.id, 1, `2026-12-${String(day).padStart(2, '0')}`)
 
 		const rival = async () => {
 			await DB()
@@ -361,12 +380,31 @@ describe('concurrent consumption', () => {
 			new Date(),
 		)
 		expect(result).toEqual({ kind: 'conflict' })
-		expect(await count('SELECT COUNT(*) AS n FROM stock_event WHERE request_id IS NOT NULL')).toBe(5)
-		expect((await ledger(milk.id)).remaining).toBe(1)
+		expect(await count('SELECT COUNT(*) AS n FROM stock_event WHERE request_id IS NOT NULL')).toBe(15)
+		expect((await ledger(milk.id)).remaining).toBe(2)
 	})
 })
 
 describe('adjustLot', () => {
+	it('ignores a replayed requestId after someone else changed the lot', async () => {
+		const a = await household(harness(), 'alice')
+		const milk = await a.item({ name: '牛乳' })
+		await a.restock(milk.id, 5, '2026-12-05')
+		const [lot] = (await a.detail(milk.id)).lots
+		if (!lot) throw new Error('no lot')
+		const countAndExpiry = crypto.randomUUID()
+		await a.adjust(lot.id, 3, '2026-12-10', countAndExpiry)
+		await a.adjust(lot.id, 3, '2026-12-20')
+		expect((await a.adjust(lot.id, 3, '2026-12-10', countAndExpiry)).status).toBe(200)
+		expect((await a.detail(milk.id)).lots[0]?.expiresOn).toBe('2026-12-20')
+		const expiryOnly = crypto.randomUUID()
+		await a.adjust(lot.id, 3, '2026-12-22', expiryOnly)
+		await a.adjust(lot.id, 3, '2026-12-25')
+		expect((await a.adjust(lot.id, 3, '2026-12-22', expiryOnly)).status).toBe(200)
+		expect((await a.detail(milk.id)).lots[0]?.expiresOn).toBe('2026-12-25')
+		expect(await ledger(milk.id)).toEqual({ remaining: 3, delta: 3 })
+	})
+
 	it('records the difference as an adjust line and answers with the item detail', async () => {
 		const a = await household(harness(), 'alice')
 		const milk = await a.item({ name: '牛乳' })
@@ -392,16 +430,17 @@ describe('adjustLot', () => {
 		expect(await ledger(milk.id)).toEqual({ remaining: 0, delta: 0 })
 	})
 
-	it('changes only the expiry without an event when the count is the same', async () => {
+	it('changes only the expiry, recording the requestId but no ledger line, when the count is the same', async () => {
 		const a = await household(harness(), 'alice')
 		const milk = await a.item({ name: '牛乳' })
 		await a.restock(milk.id, 2, '2026-12-05')
 		const lot = (await a.detail(milk.id)).lots[0]
 		if (!lot) throw new Error('no lot')
-		const events = await count('SELECT COUNT(*) AS n FROM stock_event')
+		const lines = await count('SELECT COUNT(*) AS n FROM stock_event_line')
 		const res = await a.adjust(lot.id, 2, null)
 		expect(itemDetailResponseSchema.parse(await res.json()).lots[0]?.expiresOn).toBeNull()
-		expect(await count('SELECT COUNT(*) AS n FROM stock_event')).toBe(events)
+		expect(await count('SELECT COUNT(*) AS n FROM stock_event_line')).toBe(lines)
+		expect(await ledger(milk.id)).toEqual({ remaining: 2, delta: 2 })
 	})
 
 	it('applies a repeated requestId once', async () => {

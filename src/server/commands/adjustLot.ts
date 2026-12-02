@@ -3,7 +3,7 @@ import { type ItemId, type LocalDate, type LotId, newStockEventId, toInstant } f
 import type { HouseholdScope } from '../auth/scope'
 import type { Db } from '../db/client'
 import { item, lot, stockEvent, stockEventLine } from '../db/schema'
-import { MAX_RETRIES, findDuplicate, isCheckViolation } from './stockSupport'
+import { MAX_RETRIES, eventExists, findDuplicate, isCheckViolation } from './stockSupport'
 
 export type AdjustLotInput = {
 	requestId: string
@@ -33,11 +33,27 @@ export async function adjustLot(
 			.where(and(ownLot, isNull(item.archivedAt)))
 		if (!current) return { kind: 'lotNotFound' }
 
+		if (await eventExists(db, scope, input.requestId)) return { kind: 'duplicate', itemId: current.itemId }
+
 		if (current.remaining === input.remaining) {
-			if (current.expiresOn !== input.expiresOn) {
-				await db.update(lot).set({ expiresOn: input.expiresOn }).where(ownLot)
+			if (current.expiresOn === input.expiresOn) return { kind: 'ok', itemId: current.itemId }
+			try {
+				await db.batch([
+					db.insert(stockEvent).values({
+						id: newStockEventId(),
+						householdId: scope.householdId,
+						actorUserId: scope.userId,
+						requestId: input.requestId,
+						source: 'manual',
+						createdAt: toInstant(now),
+					}),
+					db.update(lot).set({ expiresOn: input.expiresOn }).where(ownLot),
+				])
+				return { kind: 'ok', itemId: current.itemId }
+			} catch (error) {
+				if (await eventExists(db, scope, input.requestId)) return { kind: 'duplicate', itemId: current.itemId }
+				throw error
 			}
-			return { kind: 'ok', itemId: current.itemId }
 		}
 
 		const eventId = newStockEventId()

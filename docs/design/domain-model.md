@@ -230,7 +230,7 @@ type StockEvent = {
 	requestId: string            // クライアントが作る UUID。(householdId, requestId) で一意
 	source: 'manual' | 'shopping' | 'text' | 'voice' | 'receipt'
 	createdAt: Instant
-	lines: StockEventLine[]      // 1行以上
+	lines: StockEventLine[]      // 1行以上。ただし期限だけの adjust は requestId を残すために0行
 }
 
 type StockEventLine = {
@@ -273,14 +273,14 @@ I3 は、`takes`（`restock` では1つのロット）という1つの値から�
 |---|---|---|
 | `restock(itemId, quantity, expiresOn, purchasedOn?, requestId, source)` | `ok` / `duplicate`（どちらも `items: { itemId, quantity }[]`）、`itemNotFound` | event の insert、lot の `INSERT ... SELECT ... FROM item WHERE id = ? AND household_id = ? AND archived_at IS NULL`、`+quantity` の行の insert、品目の個数の SELECT。品目が世帯になければ（アーカイブ済み、別の世帯を含む）lot の行ができず、行の外部キーが失敗して batch ごと戻る。買い物リストとの連動は PR6 で足す |
 | `consume(requestId, source, lines: { itemId, amount: { quantity } \| { all: true } }[])` | `ok` / `duplicate`（`items`）、`itemNotFound`、`insufficient_stock { itemId, available }`、`conflict` | 1つのイベントに全行をまとめる。event の insert、ロットごとの `UPDATE lot SET remaining = remaining - ? WHERE id = ? AND household_id = ?`、ロットごとの行（`-take`）の insert、個数の SELECT |
-| `adjustLot(lotId, remaining, expiresOn, requestId)` | `ok` / `duplicate`（`itemId`）、`lotNotFound`、`conflict` | 個数が変わるとき：event の insert、`INSERT ... SELECT ? - remaining FROM lot WHERE id = ?`（delta を batch の中で計算）、`UPDATE lot SET remaining, expires_on`。個数が同じで期限だけ変わるとき：`UPDATE lot SET expires_on` だけでイベントは作らない。アーカイブ済みの品目のロットは `lotNotFound` |
+| `adjustLot(lotId, remaining, expiresOn, requestId)` | `ok` / `duplicate`（`itemId`）、`lotNotFound`、`conflict` | 個数が変わるとき：event の insert、`INSERT ... SELECT ? - remaining FROM lot WHERE id = ?`（delta を batch の中で計算）、`UPDATE lot SET remaining, expires_on`。個数が同じで期限だけ変わるとき：行を持たない event の insert（requestId の記録用。台帳には影響しない）と `UPDATE lot SET expires_on`。どちらも先に requestId を調べ、すでにあれば `duplicate` にする。アーカイブ済みの品目のロットは `lotNotFound` |
 
 `consume` の流れ。
 
 1. 品目（アーカイブ済みを除く）と、`remaining > 0` のロットを1回の batch で読む。品目が1つでも世帯になければ `itemNotFound`。IN の一覧は `json_each(?)` の1つのパラメーターで渡す（D1 は1つの文に束縛できる値が100個まで）。
 2. 品目ごとに `allocateConsumption`（`{ all: true }` は `allocateAll`）で割り当てる。1つでも足りなければ、何も書かずに `insufficient_stock`（足りない最初の品目と、その個数）。`{ all: true }` で減らすものがすべてなければ、イベントを作らずに `ok`（個数は 0）。
 3. 書く。読んでから書くまでに相手が先に減らして `CHECK (remaining >= 0)` に違反すると、batch は全体が戻る。この失敗は、`requestId` のイベントがあるかを先に確かめ、あれば `duplicate`。なければ、メッセージが `CHECK constraint failed` のときだけ 1 に戻って読み直す。ほかのエラーは投げ直す。
-4. 再試行は3回まで（最初の1回と合わせて最大4回）。読み直したあとの合計が足りなければ `insufficient_stock`。足りるのに4回とも競り負ければ `conflict`（409）。再試行の上限は `commands/stockSupport.ts` の `MAX_RETRIES`。
+4. 再試行は12回まで（最初の1回と合わせて最大13回）。競り負けた回には必ず相手が1つ成功しているので、同時に13本までなら全部が通る。読み直したあとの合計が足りなければ `insufficient_stock`。足りるのに13回とも競り負ければ `conflict`（409）。再試行の上限は `commands/stockSupport.ts` の `MAX_RETRIES`。
 
 同じ `(household, requestId)` の2回目は、イベントの一意制約で batch が戻る。失敗のあとで `requestId` のイベントを探し、あれば `duplicate` として、そのイベントが触れた品目の今の個数を返す。何も二重には反映しない。同時に同じ `requestId` が届いても、1つだけが書く。
 
@@ -354,7 +354,7 @@ type AiUsage = {
 詳しくは [ADR 0002](../adr/0002-stock-source-of-truth-and-concurrency.md) に書いた。要点は次のとおり。
 
 - 個数の増減は差分で送る。A と B が同時に − を押すと、両方とも反映して2つ減る。これは2人が実際に1つずつ使ったときの結果と同じになる。
-- サーバーは、ロットを読み、`allocateConsumption` で割り当て、`UPDATE lot SET remaining = remaining - ?` を batch で書く。読んでから書くまでのあいだに相手が先に減らして `CHECK` に違反したら、batch は全体が取り消される。サーバーは読み直して3回まで再試行し、読み直して足りなければ `insufficient_stock`、足りるのに競り負け続けたら `conflict` を返す。同じ品目の残り5に − を10本同時に送るテストでは、再試行が0回だと `conflict` が出て、3回なら20回の実行すべてで5本成功・5本 `insufficient_stock` になった（実測）。
+- サーバーは、ロットを読み、`allocateConsumption` で割り当て、`UPDATE lot SET remaining = remaining - ?` を batch で書く。読んでから書くまでのあいだに相手が先に減らして `CHECK` に違反したら、batch は全体が取り消される。サーバーは読み直して12回まで再試行し、読み直して足りなければ `insufficient_stock`、足りるのに競り負け続けたら `conflict` を返す。同じ品目の残り5に − を10本同時に送るテストでは、再試行が0回だと `conflict` が出て、3回なら20回の実行すべてで5本成功・5本 `insufficient_stock` になった（実測）。1品目に1個ずつ10ロットあって10本を同時に送ると、3回では6本が `conflict` になったため12回にした。20本同時は7本が `conflict` のまま（実測）。家族の数人の使い方では起きないと判断した（推測）。
 - 品目の名前、カテゴリ、最低数などの編集は、後から書いたほうが勝つ。家族の数人で使う前提では、これで足りると判断した（推測）。
 - 画面は、操作のあとと、タブを開き直したときに読み直す。v1 ではリアルタイムの同期は作らない。
 
