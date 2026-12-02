@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type InventoryItemDto, type InventoryResponse, MAX_CONSUME_LINES } from '../../shared/api'
 import { consume, fetchInventory, restock } from '../api'
 import { FAILED_MESSAGE, monthDay, stockErrorMessage } from '../format'
@@ -33,9 +33,18 @@ export function Inventory({ go }: Props) {
 	const [select, setSelect] = useState<Select | null>(null)
 	const [zeroing, setZeroing] = useState(false)
 
+	const latestLoad = useRef(0)
 	const load = useCallback(() => {
+		const mine = ++latestLoad.current
 		setFailed(false)
-		return fetchInventory().then(setData, () => setFailed(true))
+		return fetchInventory().then(
+			(next) => {
+				if (mine === latestLoad.current) setData(next)
+			},
+			() => {
+				if (mine === latestLoad.current) setFailed(true)
+			},
+		)
 	}, [])
 
 	useEffect(() => {
@@ -296,7 +305,7 @@ export function Inventory({ go }: Props) {
 			)}
 			{select && (
 				<div className="acts-bar">
-					{select.confirming ? (
+					{select.confirming && chosen.length > 0 ? (
 						<>
 							<p className="confirm-text">選んだ{chosen.length}品目の数をすべて0にします。</p>
 							<div className="actions">

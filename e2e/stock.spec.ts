@@ -189,6 +189,34 @@ test('multi-select zeroes the chosen items in one request and leaves the others'
 	await expectNoOverflow(page)
 })
 
+test('the zeroing confirmation closes when the filter hides every chosen item', async ({ page }) => {
+	await startHousehold(page, 'stock-filter')
+	await openInventory(page)
+	await addItem(page, { name: '牛乳', category: '生鮮食品' })
+	await addItem(page, { name: '卵', category: '生鮮食品' })
+	await page.getByRole('button', { name: '選択', exact: true }).click()
+	await page.getByRole('button', { name: '牛乳を選択' }).click()
+	await page.getByRole('button', { name: '数を0にする' }).click()
+	await expect(page.getByText('選んだ1品目の数をすべて0にします。')).toBeVisible()
+	await page.getByLabel('品目を探す').fill('卵')
+	await expect(page.locator('.confirm-text')).toHaveCount(0)
+	await expect(page.getByRole('button', { name: '数を0にする' })).toBeDisabled()
+})
+
+test('minus and use-it-up are off while a lot is being fixed, so saving cannot undo them', async ({ page }) => {
+	await startHousehold(page, 'stock-lotform')
+	await openInventory(page)
+	await addItem(page, { name: '牛乳', category: '生鮮食品' })
+	await page.getByRole('button', { name: '牛乳の詳細' }).click()
+	await addLot(page, { quantity: '3', expiresOn: '2030-01-05' })
+	await expect(lots(page)).toHaveCount(1)
+	await page.getByRole('button', { name: /を直す$/ }).click()
+	await expect(page.getByRole('button', { name: '牛乳を減らす' })).toBeDisabled()
+	await expect(page.getByRole('button', { name: '使い切った' })).toBeDisabled()
+	await page.getByRole('button', { name: 'やめる' }).click()
+	await expect(page.getByRole('button', { name: '牛乳を減らす' })).toBeEnabled()
+})
+
 test('the ledger matches the lots after all the stock changes', async () => {
 	test.skip(!!process.env.BASE_URL, 'check-ledger runs against the local D1 only')
 	test.setTimeout(120_000)

@@ -99,6 +99,7 @@ export function ItemDetail({ itemId, go }: Props) {
 	const [refs, setRefs] = useState<Refs | null>(null)
 	const [failed, setFailed] = useState(false)
 	const [panel, setPanel] = useState<Panel>({ kind: 'none' })
+	const editing = panel.kind === 'lot'
 	const [busy, setBusy] = useState(false)
 	const [notice, setNotice] = useState<string | null>(null)
 
@@ -236,7 +237,7 @@ export function ItemDetail({ itemId, go }: Props) {
 							className="sbtn"
 							type="button"
 							aria-label={`${item.name}を減らす`}
-							disabled={busy || quantity === 0}
+							disabled={busy || editing || quantity === 0}
 							onClick={() => run(() => consume([{ itemId: item.id, quantity: 1 }]))}
 						>
 							−
@@ -349,7 +350,7 @@ export function ItemDetail({ itemId, go }: Props) {
 					<button
 						className="btn grow"
 						type="button"
-						disabled={busy || quantity === 0}
+						disabled={busy || editing || quantity === 0}
 						onClick={() => run(() => consume([{ itemId: item.id, all: true }]))}
 					>
 						使い切った
