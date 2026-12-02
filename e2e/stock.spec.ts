@@ -217,6 +217,26 @@ test('minus and use-it-up are off while a lot is being fixed, so saving cannot u
 	await expect(page.getByRole('button', { name: '牛乳を減らす' })).toBeEnabled()
 })
 
+test('a saved item shows at once even when the re-read is slow, and the same name is refused', async ({ page }) => {
+	await startHousehold(page, 'stock-dup')
+	await openInventory(page)
+	await page.route('**/api/inventory', async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 1500))
+		await route.continue()
+	})
+	await addItem(page, { name: '牛乳', category: '生鮮食品' })
+	await expect(row(page, '牛乳')).toHaveCount(1, { timeout: 1000 })
+	await page.getByRole('button', { name: '牛乳を増やす' }).click()
+	await expect(row(page, '牛乳')).toContainText('1個', { timeout: 1000 })
+
+	await page.getByRole('button', { name: '＋ 追加' }).click()
+	await page.getByLabel('名前', { exact: true }).fill(' 牛乳 ')
+	await page.getByRole('button', { name: '保存' }).click()
+	await expect(page.getByRole('alert')).toContainText('「牛乳」はすでにあります')
+	await page.getByRole('button', { name: 'やめる' }).click()
+	await expect(row(page, '牛乳')).toHaveCount(1)
+})
+
 test('the ledger matches the lots after all the stock changes', async () => {
 	test.skip(!!process.env.BASE_URL, 'check-ledger runs against the local D1 only')
 	test.setTimeout(120_000)

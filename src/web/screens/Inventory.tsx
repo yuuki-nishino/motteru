@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type InventoryItemDto, type InventoryResponse, MAX_CONSUME_LINES } from '../../shared/api'
 import { consume, fetchInventory, restock } from '../api'
 import { FAILED_MESSAGE, monthDay, stockErrorMessage } from '../format'
-import { ItemForm } from './ItemForm'
+import { ItemForm, type ItemFormResult } from './ItemForm'
 
 type Sort = 'name' | 'category' | 'expiry'
 type Mode = { kind: 'list' } | { kind: 'form' }
@@ -19,6 +19,17 @@ function byExpiry(a: InventoryItemDto, b: InventoryItemDto) {
 		return a.nearestExpiresOn < b.nearestExpiresOn ? -1 : 1
 	}
 	return byName(a, b)
+}
+
+function shiftQuantity(data: InventoryResponse, id: string, delta: number): InventoryResponse {
+	return { ...data, items: data.items.map((row) => (row.id === id ? { ...row, quantity: Math.max(0, row.quantity + delta) } : row)) }
+}
+
+function applyFormResult(data: InventoryResponse, result: ItemFormResult): InventoryResponse {
+	if (result.kind === 'archived') return { ...data, items: data.items.filter((row) => row.id !== result.id) }
+	const known = data.items.find((row) => row.id === result.item.id)
+	const next = { ...result.item, quantity: known?.quantity ?? 0, nearestExpiresOn: known?.nearestExpiresOn ?? null }
+	return { ...data, items: known ? data.items.map((row) => (row.id === next.id ? next : row)) : [...data.items, next] }
 }
 
 export function Inventory({ go }: Props) {
@@ -71,6 +82,7 @@ export function Inventory({ go }: Props) {
 	async function step(item: InventoryItemDto, direction: 'up' | 'down') {
 		setPending((current) => new Set(current).add(item.id))
 		setNotice(null)
+		setData((current) => current && shiftQuantity(current, item.id, direction === 'up' ? 1 : -1))
 		try {
 			const outcome =
 				direction === 'up'
@@ -130,8 +142,10 @@ export function Inventory({ go }: Props) {
 				item={null}
 				categories={data.categories}
 				stores={data.stores}
-				onDone={() => {
+				siblings={data.items}
+				onDone={(result) => {
 					setMode({ kind: 'list' })
+					if (result) setData(applyFormResult(data, result))
 					load()
 				}}
 			/>
