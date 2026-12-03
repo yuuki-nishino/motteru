@@ -13,6 +13,7 @@ import {
 	createInvitationResponseSchema,
 	householdResponseSchema,
 	householdSchema,
+	homeResponseSchema,
 	inventoryResponseSchema,
 	itemDetailResponseSchema,
 	itemSchema,
@@ -96,6 +97,8 @@ export async function acceptInvitation(token: string): Promise<AcceptOutcome> {
 	}
 	throw new Error(`POST /api/invitations/:token/accept failed: ${res.status}`)
 }
+
+export const fetchHome = () => sendJson('GET', '/api/home', homeResponseSchema)
 
 export const fetchInventory = () => sendJson('GET', '/api/inventory', inventoryResponseSchema)
 

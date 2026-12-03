@@ -34,7 +34,7 @@ a { color: #1F6F5C; }
 	font: inherit; font-size: 16px; background: #fff;
 }
 .error { color: #9B1C12; font-size: 13px; margin: 0; }
-.sec h2 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #5E5D58; }
+.sec h2 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #5E5D58; display: flex; justify-content: space-between; }
 .card.list { padding: 0; overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; padding: 6px 14px; border-top: 1px solid #EEEDE8; min-height: 52px; }
 .row:first-child { border-top: 0; }
@@ -134,8 +134,22 @@ ul.items li + li .itemrow { border-top: 1px solid #EEEDE8; }
 .sbtn:disabled { opacity: 0.35; cursor: default; }
 .k { flex: 1; min-width: 0; color: #5E5D58; font-size: 14px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .v { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
-.lot .pill { font-size: 12px; padding: 3px 8px; }
+.lot .home-row .pill { font-size: 12px; padding: 3px 8px; }
 .lot-form { display: flex; flex-direction: column; gap: 12px; }
 .add-lot, .add-lot-btn { margin-top: 8px; }
 .add-lot-btn { width: 100%; }
 .sec ul.lots { list-style: none; margin: 0; }
+.pill.red { background: #FBE0DD; color: #9B1C12; }
+.home-row .pill { font-size: 12px; padding: 3px 8px; }
+.ask {
+	min-height: 52px; padding: 0 16px; background: #fff; border: 1px solid #D6D4CC; border-radius: 14px;
+	font: inherit; font-size: 14px; width: 100%;
+}
+.ask:disabled { color: #6B6A64; cursor: default; }
+.sec ul.card { list-style: none; margin: 0; }
+.row.home-row {
+	width: 100%; border: 0; border-top: 1px solid #EEEDE8; background: transparent; font: inherit; color: inherit;
+	text-align: left; cursor: pointer; padding: 10px 14px; min-height: 56px;
+}
+.sec li:first-child .row.home-row { border-top: 0; }
+.row .btn:disabled { opacity: 0.6; }
