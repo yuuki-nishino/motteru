@@ -1,17 +1,22 @@
 import { type FormEvent, useState } from 'react'
-import { type CategoryDto, type InventoryItemDto, type StoreDto, itemRequestSchema } from '../../shared/api'
+import { type CategoryDto, type ItemDto, type StoreDto, itemRequestSchema } from '../../shared/api'
 import { archiveItem, createItem, updateItem } from '../api'
 
+export type ItemFormResult = { kind: 'saved'; item: ItemDto } | { kind: 'archived'; id: string }
+
 type Props = {
-	item: InventoryItemDto | null
+	item: ItemDto | null
 	categories: CategoryDto[]
 	stores: StoreDto[]
-	onDone: () => void
+	siblings?: readonly { id: string; name: string }[]
+	onDone: (result?: ItemFormResult) => void
 }
+
+const sameName = (a: string, b: string) => a.trim().normalize('NFKC').toLowerCase() === b.trim().normalize('NFKC').toLowerCase()
 
 const UNITS = ['個', '本', 'パック', '袋', '箱', '枚']
 
-export function ItemForm({ item, categories, stores, onDone }: Props) {
+export function ItemForm({ item, categories, stores, siblings = [], onDone }: Props) {
 	const [name, setName] = useState(item?.name ?? '')
 	const [unit, setUnit] = useState(item?.unit ?? '個')
 	const [categoryId, setCategoryId] = useState<string>(item?.categoryId ?? categories[0]?.id ?? '')
@@ -21,12 +26,11 @@ export function ItemForm({ item, categories, stores, onDone }: Props) {
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 
-	async function attempt(action: () => Promise<unknown>, failure: string) {
+	async function attempt(action: () => Promise<ItemFormResult>, failure: string) {
 		setBusy(true)
 		setError(null)
 		try {
-			await action()
-			onDone()
+			onDone(await action())
 		} catch {
 			setError(failure)
 			setBusy(false)
@@ -56,8 +60,16 @@ export function ItemForm({ item, categories, stores, onDone }: Props) {
 			)
 			return
 		}
+		const twin = siblings.find((other) => other.id !== item?.id && sameName(other.name, parsed.data.name))
+		if (twin) {
+			setError(`「${twin.name}」はすでにあります。一覧から探してください。`)
+			return
+		}
 		return attempt(
-			() => (item ? updateItem(item.id, parsed.data) : createItem(parsed.data)),
+			async () => ({
+				kind: 'saved',
+				item: await (item ? updateItem(item.id, parsed.data) : createItem(parsed.data)),
+			}),
 			'保存できませんでした。もう一度お試しください。',
 		)
 	}
@@ -116,7 +128,7 @@ export function ItemForm({ item, categories, stores, onDone }: Props) {
 				<button className="btn pri" type="submit" disabled={busy}>
 					保存
 				</button>
-				<button className="btn" type="button" onClick={onDone} disabled={busy}>
+				<button className="btn" type="button" onClick={() => onDone()} disabled={busy}>
 					やめる
 				</button>
 			</div>
@@ -128,7 +140,12 @@ export function ItemForm({ item, categories, stores, onDone }: Props) {
 							className="btn danger"
 							type="button"
 							disabled={busy}
-							onClick={() => attempt(() => archiveItem(item.id), '消せませんでした。もう一度お試しください。')}
+							onClick={() =>
+								attempt(async () => {
+									await archiveItem(item.id)
+									return { kind: 'archived', id: item.id }
+								}, '消せませんでした。もう一度お試しください。')
+							}
 						>
 							消す
 						</button>

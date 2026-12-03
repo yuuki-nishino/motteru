@@ -1,15 +1,24 @@
 import {
 	type AcceptInvitationError,
+	type AdjustLotRequest,
+	type ConsumeLine,
+	type ItemDetailResponse,
 	type ItemRequest,
 	type MeResponse,
+	type RestockRequest,
+	type StockError,
+	type StockResponse,
 	acceptInvitationErrorSchema,
 	categorySchema,
 	createInvitationResponseSchema,
 	householdResponseSchema,
 	householdSchema,
 	inventoryResponseSchema,
+	itemDetailResponseSchema,
 	itemSchema,
 	meResponseSchema,
+	stockErrorSchema,
+	stockResponseSchema,
 	storeSchema,
 } from '../shared/api'
 
@@ -111,3 +120,40 @@ export const renameStore = (id: string, name: string) =>
 	sendJson('PATCH', `/api/stores/${id}`, storeSchema, { name })
 
 export const deleteStore = (id: string) => sendNoContent('DELETE', `/api/stores/${id}`)
+
+export type StockOutcome<T> = { kind: 'ok'; value: T } | { kind: 'refused'; error: StockError }
+
+async function sendStock<T>(
+	method: string,
+	path: string,
+	schema: { parse: (value: unknown) => T },
+	body: object,
+): Promise<StockOutcome<T>> {
+	const res = await fetch(path, {
+		method,
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
+	})
+	if (res.ok) return { kind: 'ok', value: schema.parse(await res.json()) }
+	if (res.status === 404 || res.status === 409) {
+		const parsed = stockErrorSchema.safeParse(await res.json().catch(() => null))
+		if (parsed.success) return { kind: 'refused', error: parsed.data }
+	}
+	throw new Error(`${method} ${path} failed: ${res.status}`)
+}
+
+export const restock = (request: Omit<RestockRequest, 'requestId'>) =>
+	sendStock<StockResponse>('POST', '/api/stock/restock', stockResponseSchema, request)
+
+export const consume = (lines: ConsumeLine[]) =>
+	sendStock<StockResponse>('POST', '/api/stock/consume', stockResponseSchema, { lines })
+
+export const adjustLot = (lotId: string, request: Omit<AdjustLotRequest, 'requestId'>) =>
+	sendStock<ItemDetailResponse>('PATCH', `/api/lots/${lotId}`, itemDetailResponseSchema, request)
+
+export async function fetchItemDetail(id: string): Promise<ItemDetailResponse | null> {
+	const res = await fetch(`/api/items/${id}`)
+	if (res.status === 404) return null
+	if (!res.ok) throw new Error(`GET /api/items/:id failed: ${res.status}`)
+	return itemDetailResponseSchema.parse(await res.json())
+}

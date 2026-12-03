@@ -9,6 +9,8 @@ export type CategoryId = Brand<string, 'CategoryId'>
 export type StoreId = Brand<string, 'StoreId'>
 export type ItemId = Brand<string, 'ItemId'>
 export type InvitationId = Brand<string, 'InvitationId'>
+export type LotId = Brand<string, 'LotId'>
+export type StockEventId = Brand<string, 'StockEventId'>
 export type Instant = Brand<string, 'Instant'>
 export type LocalDate = Brand<string, 'LocalDate'>
 
@@ -21,6 +23,8 @@ export const categoryIdSchema = brandedUuid<CategoryId>()
 export const storeIdSchema = brandedUuid<StoreId>()
 export const itemIdSchema = brandedUuid<ItemId>()
 export const invitationIdSchema = brandedUuid<InvitationId>()
+export const lotIdSchema = brandedUuid<LotId>()
+export const stockEventIdSchema = brandedUuid<StockEventId>()
 export const instantSchema = z.iso.datetime().transform((s) => s as Instant)
 export const localDateSchema = z.iso.date().transform((s) => s as LocalDate)
 
@@ -32,5 +36,7 @@ export const newStoreId = (): StoreId => crypto.randomUUID() as StoreId
 export const newItemId = (): ItemId => crypto.randomUUID() as ItemId
 
 export const newInvitationId = (): InvitationId => crypto.randomUUID() as InvitationId
+export const newLotId = (): LotId => crypto.randomUUID() as LotId
+export const newStockEventId = (): StockEventId => crypto.randomUUID() as StockEventId
 
 export const toInstant = (date: Date): Instant => date.toISOString() as Instant

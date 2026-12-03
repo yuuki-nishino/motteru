@@ -32,6 +32,7 @@ http://localhost:5173 を開く。Google のログインボタンは、`localhos
 | `npm run db:generate` | `src/server/db/schema.ts` の変更から `migrations/` に SQL を出す |
 | `npm run e2e` | Playwright（下を参照） |
 | `npm run probe` | `scripts/probe.ts`（下を参照） |
+| `npm run check-ledger -- --local` | 品目ごとに `sum(delta)` と `sum(remaining)` を比べる（下を参照） |
 
 スキーマを変えたら `npm run db:generate` を実行して、出た SQL をコミットする。CI は、スキーマと `migrations/` がずれていると落ちる。
 
@@ -124,7 +125,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://motteru.24no-yuuki.work
 
 ## probe
 
-主な API を20回ずつ呼んで、p50 と p95、D1 の読み取り行数（`x-d1-rows-read`、ステージングと `EXPOSE_D1_ROWS=1` の手元だけ）を出す。
+品目200件にロット約500件を入れた世帯で、主な API を20回ずつ呼んで、p50 と p95、D1 の読み取り行数（`x-d1-rows-read`、ステージングと `EXPOSE_D1_ROWS=1` の手元だけ）を出す。
 
 ```sh
 BASE_URL=https://motteru-staging.24no-yuuki.workers.dev E2E_LOGIN_SECRET=<ステージングの値> npm run probe
@@ -141,3 +142,15 @@ BASE_URL=https://motteru.24no-yuuki.workers.dev PROBE_COOKIE='motteru_session=<�
 ```sh
 npx wrangler tail --config wrangler.jsonc --env staging --format json
 ```
+
+## check-ledger
+
+品目ごとに、増減イベントの `sum(delta)` とロットの `sum(remaining)` を比べる。ずれた品目を列挙して、1件でもあれば exit 1。内部で `wrangler d1 execute` を呼ぶ。
+
+```sh
+npm run check-ledger -- --local
+npm run check-ledger -- --remote --env staging
+npm run check-ledger -- --remote
+```
+
+`--env` を付けると、D1 の名前は `motteru-<env>`。ほかの名前は `--db <名前>` で渡す。`--remote` は `wrangler login` 済みで、本番とステージングの読み取りだけをする。

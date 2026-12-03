@@ -10,7 +10,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply motteru --local --config wrangler.jsonc",
     "e2e": "playwright test",
-    "probe": "tsx scripts/probe.ts"
+    "probe": "tsx scripts/probe.ts",
+    "check-ledger": "tsx scripts/check-ledger.ts"
   },
   "dependencies": {
     "arctic": "^3.7.0",
@@ -31,6 +32,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "drizzle-kit": "^0.31.11",
+    "fast-check": "^4.11.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vite": "^8.4.0",

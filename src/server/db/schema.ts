@@ -1,6 +1,19 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { CategoryId, HouseholdId, IdentityId, InvitationId, Instant, ItemId, StoreId, UserId } from '../../shared/ids'
+import type {
+	CategoryId,
+	HouseholdId,
+	IdentityId,
+	Instant,
+	InvitationId,
+	ItemId,
+	LocalDate,
+	LotId,
+	StockEventId,
+	StoreId,
+	UserId,
+} from '../../shared/ids'
+import type { StockSource } from '../../shared/stock'
 
 export const user = sqliteTable('user', {
 	id: text().$type<UserId>().primaryKey(),
@@ -149,6 +162,83 @@ export const invitation = sqliteTable(
 			sql`(${t.state} = 'pending' AND ${t.acceptedBy} IS NULL AND ${t.acceptedAt} IS NULL AND ${t.revokedAt} IS NULL)
 				OR (${t.state} = 'accepted' AND ${t.acceptedBy} IS NOT NULL AND ${t.acceptedAt} IS NOT NULL AND ${t.revokedAt} IS NULL)
 				OR (${t.state} = 'revoked' AND ${t.revokedAt} IS NOT NULL AND ${t.acceptedBy} IS NULL AND ${t.acceptedAt} IS NULL)`,
+		),
+	],
+)
+
+export const lot = sqliteTable(
+	'lot',
+	{
+		id: text().$type<LotId>().primaryKey(),
+		householdId: text()
+			.$type<HouseholdId>()
+			.notNull()
+			.references(() => household.id),
+		itemId: text().$type<ItemId>().notNull(),
+		initialQuantity: integer().notNull(),
+		remaining: integer().notNull(),
+		expiresOn: text().$type<LocalDate>(),
+		purchasedOn: text().$type<LocalDate>().notNull(),
+		createdAt: text().$type<Instant>().notNull(),
+	},
+	(t) => [
+		unique().on(t.householdId, t.id),
+		unique().on(t.householdId, t.id, t.itemId),
+		foreignKey({ columns: [t.householdId, t.itemId], foreignColumns: [item.householdId, item.id] }),
+		index('lot_household_item_open')
+			.on(t.householdId, t.itemId, t.expiresOn, t.remaining)
+			.where(sql`${t.remaining} > 0`),
+		check('lot_initial_quantity', sql`${t.initialQuantity} >= 1`),
+		check('lot_remaining', sql`${t.remaining} >= 0`),
+	],
+)
+
+export const stockEvent = sqliteTable(
+	'stock_event',
+	{
+		id: text().$type<StockEventId>().primaryKey(),
+		householdId: text()
+			.$type<HouseholdId>()
+			.notNull()
+			.references(() => household.id),
+		actorUserId: text()
+			.$type<UserId>()
+			.notNull()
+			.references(() => user.id),
+		requestId: text().notNull(),
+		source: text().$type<StockSource>().notNull(),
+		createdAt: text().$type<Instant>().notNull(),
+	},
+	(t) => [
+		unique().on(t.householdId, t.id),
+		unique().on(t.householdId, t.requestId),
+		check('stock_event_source', sql`${t.source} IN ('manual', 'shopping', 'text', 'voice', 'receipt')`),
+	],
+)
+
+export const stockEventLine = sqliteTable(
+	'stock_event_line',
+	{
+		eventId: text().$type<StockEventId>().notNull(),
+		householdId: text()
+			.$type<HouseholdId>()
+			.notNull()
+			.references(() => household.id),
+		itemId: text().$type<ItemId>().notNull(),
+		lotId: text().$type<LotId>().notNull(),
+		delta: integer().notNull(),
+		reason: text().$type<'restock' | 'consume' | 'adjust'>().notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.eventId, t.lotId] }),
+		foreignKey({ columns: [t.householdId, t.eventId], foreignColumns: [stockEvent.householdId, stockEvent.id] }),
+		foreignKey({
+			columns: [t.householdId, t.lotId, t.itemId],
+			foreignColumns: [lot.householdId, lot.id, lot.itemId],
+		}),
+		check(
+			'stock_event_line_reason',
+			sql`(${t.reason} = 'restock' AND ${t.delta} > 0) OR (${t.reason} = 'consume' AND ${t.delta} < 0) OR (${t.reason} = 'adjust' AND ${t.delta} <> 0)`,
 		),
 	],
 )

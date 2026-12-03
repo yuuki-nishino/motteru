@@ -1,8 +1,10 @@
-import { and, asc, eq, isNull } from 'drizzle-orm'
-import type { InventoryResponse } from '../../../shared/api'
+import { and, asc, eq, isNull, sql } from 'drizzle-orm'
+import type { InventoryResponse, ItemDetailResponse } from '../../../shared/api'
+import type { ItemId, LocalDate } from '../../../shared/ids'
+import { lotOrder } from '../../../shared/stock'
 import type { HouseholdScope } from '../../auth/scope'
 import type { Db } from '../client'
-import { category, item, store } from '../schema'
+import { category, item, lot, store } from '../schema'
 
 export const itemColumns = {
 	id: item.id,
@@ -14,7 +16,7 @@ export const itemColumns = {
 }
 
 export async function getInventory(db: Db, scope: HouseholdScope): Promise<InventoryResponse> {
-	const [items, categories, stores] = await db.batch([
+	const [items, categories, stores, stocks] = await db.batch([
 		db
 			.select(itemColumns)
 			.from(item)
@@ -29,6 +31,56 @@ export async function getInventory(db: Db, scope: HouseholdScope): Promise<Inven
 			.from(store)
 			.where(eq(store.householdId, scope.householdId))
 			.orderBy(asc(store.sortOrder)),
+		db
+			.select({
+				itemId: lot.itemId,
+				quantity: sql<number>`SUM(${lot.remaining})`.mapWith(Number),
+				nearestExpiresOn: sql<LocalDate | null>`MIN(${lot.expiresOn})`,
+			})
+			.from(lot)
+			.where(and(eq(lot.householdId, scope.householdId), sql`${lot.remaining} > 0`))
+			.groupBy(lot.itemId),
 	])
-	return { items: items.map((row) => ({ ...row, quantity: 0 })), categories, stores }
+	const stockOf = new Map(stocks.map((row) => [row.itemId, row]))
+	return {
+		items: items.map((row) => ({
+			...row,
+			quantity: stockOf.get(row.id)?.quantity ?? 0,
+			nearestExpiresOn: stockOf.get(row.id)?.nearestExpiresOn ?? null,
+		})),
+		categories,
+		stores,
+	}
+}
+
+export async function getItemDetail(
+	db: Db,
+	scope: HouseholdScope,
+	itemId: ItemId,
+): Promise<ItemDetailResponse | null> {
+	const [[found], lots] = await db.batch([
+		db
+			.select(itemColumns)
+			.from(item)
+			.where(and(eq(item.id, itemId), eq(item.householdId, scope.householdId), isNull(item.archivedAt))),
+		db
+			.select({
+				id: lot.id,
+				purchasedOn: lot.purchasedOn,
+				expiresOn: lot.expiresOn,
+				remaining: lot.remaining,
+				initialQuantity: lot.initialQuantity,
+				createdAt: lot.createdAt,
+			})
+			.from(lot)
+			.where(and(eq(lot.householdId, scope.householdId), eq(lot.itemId, itemId), sql`${lot.remaining} > 0`)),
+	])
+	if (!found) return null
+	const ordered = lotOrder(lots)
+	return {
+		item: found,
+		quantity: ordered.reduce((sum, row) => sum + row.remaining, 0),
+		nearestExpiresOn: ordered[0]?.expiresOn ?? null,
+		lots: ordered.map(({ createdAt: _createdAt, ...row }) => row),
+	}
 }

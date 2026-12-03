@@ -29,6 +29,13 @@
       "when": 1796141409862,
       "tag": "0003_item_store",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796147996573,
+      "tag": "0004_stock_lot_event",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@ import { itemIdSchema } from '../../shared/ids'
 import { itemRequestSchema } from '../../shared/api'
 import type { HouseholdScope } from '../auth/scope'
 import { archiveItem, createItem, updateItem, type ItemWriteResult } from '../commands/items'
-import { getInventory } from '../db/repo/inventory'
+import { getInventory, getItemDetail } from '../db/repo/inventory'
 import type { Ctx } from './route'
 
 const failure = (c: Ctx, result: Exclude<ItemWriteResult, { kind: 'ok' }>) =>
@@ -34,4 +34,11 @@ export async function archiveItemRoute(c: Ctx, scope: HouseholdScope) {
 	return (await archiveItem(c.var.db, scope, id.data, c.var.deps.now()))
 		? c.body(null, 204)
 		: c.json({ error: 'not_found' }, 404)
+}
+
+export async function getItemRoute(c: Ctx, scope: HouseholdScope) {
+	const id = itemIdSchema.safeParse(c.req.param('id'))
+	if (!id.success) return c.json({ error: 'not_found' }, 404)
+	const detail = await getItemDetail(c.var.db, scope, id.data)
+	return detail ? c.json(detail) : c.json({ error: 'not_found' }, 404)
 }

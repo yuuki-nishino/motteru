@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { HouseholdDto, UserDto } from '../../shared/api'
+import { itemIdSchema } from '../../shared/ids'
 import { Inventory } from './Inventory'
+import { ItemDetail } from './ItemDetail'
 import { Settings } from './Settings'
 
 const TABS = [
@@ -9,6 +11,13 @@ const TABS = [
 	{ path: '/shopping', label: '買い物' },
 	{ path: '/settings', label: '設定' },
 ] as const
+
+const DETAIL_PATH = /^\/inventory\/([^/]+)$/
+
+const detailIdAt = (pathname: string) => {
+	const id = DETAIL_PATH.exec(pathname)?.[1]
+	return id && itemIdSchema.safeParse(id).success ? id : null
+}
 
 const today = () =>
 	new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Tokyo' }).format(new Date())
@@ -29,10 +38,39 @@ export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 		return () => window.removeEventListener('popstate', onPop)
 	}, [])
 
-	const current = TABS.find((t) => t.path === path) ?? TABS[0]
-	const go = (to: string) => {
-		history.pushState(null, '', to)
+	const detailId = detailIdAt(path)
+	const current = TABS.find((t) => t.path === (detailId ? '/inventory' : path)) ?? TABS[0]
+	const go = useCallback((to: string, replace = false) => {
+		if (replace) history.replaceState(null, '', to)
+		else history.pushState(null, '', to)
 		setPath(to)
+	}, [])
+
+	const tabBar = (
+		<nav className="tabs" aria-label="メイン">
+			{TABS.map((tab) => (
+				<a
+					key={tab.path}
+					href={tab.path}
+					aria-current={tab.path === current.path ? 'page' : undefined}
+					onClick={(e) => {
+						e.preventDefault()
+						go(tab.path)
+					}}
+				>
+					{tab.label}
+				</a>
+			))}
+		</nav>
+	)
+
+	if (detailId) {
+		return (
+			<div className="screen">
+				<ItemDetail key={detailId} itemId={detailId} go={go} />
+				{tabBar}
+			</div>
+		)
 	}
 
 	return (
@@ -45,26 +83,12 @@ export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 				{current.path === '/settings' ? (
 					<Settings user={user} household={household} onRenamed={onRenamed} onLoggedOut={onLoggedOut} />
 				) : current.path === '/inventory' ? (
-					<Inventory />
+					<Inventory go={go} />
 				) : (
 					<div className="card empty">まだ何もありません。</div>
 				)}
 			</main>
-			<nav className="tabs" aria-label="メイン">
-				{TABS.map((tab) => (
-					<a
-						key={tab.path}
-						href={tab.path}
-						aria-current={tab.path === current.path ? 'page' : undefined}
-						onClick={(e) => {
-							e.preventDefault()
-							go(tab.path)
-						}}
-					>
-						{tab.label}
-					</a>
-				))}
-			</nav>
+			{tabBar}
 		</div>
 	)
 }

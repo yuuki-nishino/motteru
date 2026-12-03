@@ -1,38 +1,12 @@
 import { type Page, expect, test } from '@playwright/test'
-
-const secret = process.env.E2E_LOGIN_SECRET ?? (process.env.BASE_URL ? undefined : 'local-e2e-secret')
+import { addItem, secret, startHousehold, tabs } from './helpers'
 
 test.skip(!secret, 'E2E_LOGIN_SECRET is not set for this environment')
-
-const tabs = (page: Page) => page.getByRole('navigation', { name: 'メイン' })
-
-async function startHousehold(page: Page) {
-	const login = await page.request.post('/api/test/login', {
-		headers: { 'x-e2e-login-secret': secret ?? '' },
-		data: { subject: `items-${crypto.randomUUID()}` },
-	})
-	expect(login.ok()).toBe(true)
-	await page.goto('/')
-	await page.getByLabel('世帯の名前').fill('品目の家')
-	await page.getByRole('button', { name: '世帯を作る' }).click()
-	await expect(page.getByRole('heading', { name: '品目の家' })).toBeVisible()
-}
-
-async function addItem(page: Page, fields: { name: string; category: string; unit?: string; min?: string; store?: string }) {
-	await page.getByRole('button', { name: '＋ 追加' }).click()
-	await page.getByLabel('名前', { exact: true }).fill(fields.name)
-	if (fields.unit) await page.getByLabel('単位').fill(fields.unit)
-	await page.getByLabel('カテゴリ').selectOption({ label: fields.category })
-	if (fields.min) await page.getByLabel(/^最低数/).fill(fields.min)
-	if (fields.store) await page.getByLabel('普段買う店').selectOption({ label: fields.store })
-	await page.getByRole('button', { name: '保存' }).click()
-	await expect(page.getByRole('button', { name: `${fields.name}を編集` })).toBeVisible()
-}
 
 const names = (page: Page) => page.locator('ul.items .item-name')
 
 test('create items, search, filter by category, sort by name, and keep the layout at 390px', async ({ page }) => {
-	await startHousehold(page)
+	await startHousehold(page, 'items')
 
 	await tabs(page).getByRole('link', { name: '設定' }).click()
 	await page.getByRole('button', { name: '＋ 店を追加' }).click()
@@ -47,9 +21,10 @@ test('create items, search, filter by category, sort by name, and keep the layou
 	await addItem(page, { name: 'あかるいみりんとたいへんながい名前のためのおりかえしかくにんようのしなもの', category: '調味料' })
 	await expect(names(page)).toHaveCount(3)
 
-	await expect(page.getByRole('button', { name: '牛乳を編集' })).toContainText('必需品')
-	await expect(page.getByRole('button', { name: '牛乳を編集' })).toContainText('スーパーA')
-	await expect(page.getByRole('button', { name: '牛乳を編集' })).toContainText('0本')
+	const milk = page.locator('ul.items li', { hasText: '牛乳' })
+	await expect(milk).toContainText('必需品')
+	await expect(milk).toContainText('スーパーA')
+	await expect(milk).toContainText('0本')
 
 	await page.getByRole('searchbox', { name: '品目を探す' }).fill('醤')
 	await expect(names(page)).toHaveText(['醤油'])
@@ -68,35 +43,40 @@ test('create items, search, filter by category, sort by name, and keep the layou
 
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 	expect(overflow).toBeLessThanOrEqual(0)
-	const rows = page.locator('ul.items .itemrow')
+	const rows = page.locator('ul.items li')
 	for (const box of await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right))) {
 		expect(box).toBeLessThanOrEqual(390)
 	}
-	const longRow = page.getByRole('button', { name: /^あかるい.*を編集$/ })
+	const longRow = page.locator('ul.items li', { hasText: 'あかるい' })
 	expect((await longRow.boundingBox())?.height).toBeGreaterThan(58)
 	await expect(longRow.locator('.cnt')).toBeVisible()
+	await expect(longRow.getByRole('button', { name: /を増やす$/ })).toBeInViewport()
 })
 
 test('clearing the minimum quantity removes the essential mark, archiving removes the item', async ({ page }) => {
-	await startHousehold(page)
+	await startHousehold(page, 'items')
 	await tabs(page).getByRole('link', { name: '在庫' }).click()
 	await addItem(page, { name: '卵', category: '生鮮食品', unit: 'パック', min: '1' })
-	const row = page.getByRole('button', { name: '卵を編集' })
+	const row = page.locator('ul.items li', { hasText: '卵' })
 	await expect(row).toContainText('必需品')
 
-	await row.click()
+	await page.getByRole('button', { name: '卵の詳細' }).click()
+	await page.getByRole('button', { name: '編集' }).click()
 	await page.getByLabel(/^最低数/).fill('')
 	await page.getByRole('button', { name: '保存' }).click()
+	await expect(page.getByText('設定なし')).toBeVisible()
+	await page.getByRole('link', { name: '在庫一覧に戻る' }).click()
 	await expect(row).not.toContainText('必需品')
 
-	await row.click()
+	await page.getByRole('button', { name: '卵の詳細' }).click()
+	await page.getByRole('button', { name: '編集' }).click()
 	await page.getByRole('button', { name: 'この品目を消す' }).click()
 	await page.getByRole('button', { name: '消す', exact: true }).click()
 	await expect(page.getByText('品目がありません')).toBeVisible()
 })
 
 test('deleting a category asks where its items go, and deleting a store unsets it', async ({ page }) => {
-	await startHousehold(page)
+	await startHousehold(page, 'items')
 	await tabs(page).getByRole('link', { name: '設定' }).click()
 	await page.getByRole('button', { name: '＋ 店を追加' }).click()
 	await page.getByLabel('店の名前').fill('ドラッグストアB')
@@ -117,7 +97,7 @@ test('deleting a category asks where its items go, and deleting a store unsets i
 	await expect(page.getByText('日用品', { exact: true })).toHaveCount(0)
 
 	await tabs(page).getByRole('link', { name: '在庫' }).click()
-	const row = page.getByRole('button', { name: '洗剤を編集' })
+	const row = page.locator('ul.items li', { hasText: '洗剤' })
 	await expect(row).toContainText('調味料')
 	await expect(row).not.toContainText('ドラッグストアB')
 })

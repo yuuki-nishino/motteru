@@ -207,7 +207,7 @@ type Item = {
 | `createItem`、`updateItem` | 名前・単位・カテゴリ・店・最低数を受ける。`updateItem` は全項目を送る（PUT）。アーカイブ済みは `notFound`。カテゴリや店が同じ世帯になく外部キーで失敗したときは、読み直して `categoryNotFound` または `storeNotFound`（どちらも 404）を返す。理由を決められない失敗は投げ直す |
 | `archiveItem` | `archived_at` を入れる。すでにアーカイブ済みなら元の時刻のまま（冪等）。世帯の中になければ `notFound` |
 
-`GET /api/inventory` は `{ items, categories, stores }` を返す。`items` はアーカイブ済みを除き、各行に `quantity` を持つ。ロットができるまで `quantity` は常に 0（PR4 で `sum(remaining)` にする）。1回の D1 batch で3つの表を読む。`item` は `(household_id, category_id)` のインデックスの先頭で引くので、アーカイブ済みの行も読む。
+`GET /api/inventory` は `{ items, categories, stores }` を返す。`items` はアーカイブ済みを除き、各行に `quantity`（`remaining > 0` のロットの `sum(remaining)`）と `nearestExpiresOn`（同じロットの `min(expires_on)`。期限つきのロットがなければ null）を持つ。ロットのない品目は 0 と null。1回の D1 batch で4つの表（item、category、store、lot の品目ごとの集計）を読む。`item` は `(household_id, category_id)` のインデックスの先頭で引くので、アーカイブ済みの行も読む。lot の集計は世帯のロットを品目ごとにまとめるので、アーカイブ済みの品目の行は読んだあとで捨てる（その品目は `items` にないので数えない）。
 
 ### 在庫ロットと増減イベント
 
@@ -230,7 +230,7 @@ type StockEvent = {
 	requestId: string            // クライアントが作る UUID。(householdId, requestId) で一意
 	source: 'manual' | 'shopping' | 'text' | 'voice' | 'receipt'
 	createdAt: Instant
-	lines: StockEventLine[]      // 1行以上
+	lines: StockEventLine[]      // 1行以上。ただし期限だけの adjust は requestId を残すために0行
 }
 
 type StockEventLine = {
@@ -243,6 +243,59 @@ type StockEventLine = {
 ```
 
 品目の今の個数は `remaining` の合計から求める。品目に個数の列は持たない。
+
+DB の制約（`migrations/0004_stock_lot_event.sql`）は次のとおり。
+
+| 表 | 制約 |
+|---|---|
+| `lot` | `CHECK (initial_quantity >= 1)`、`CHECK (remaining >= 0)`。`(household_id, id)` と `(household_id, id, item_id)` が一意。複合外部キー `(household_id, item_id)` → `item`。部分インデックス `lot_household_item_open (household_id, item_id, expires_on, remaining) WHERE remaining > 0`（[ADR 0004](../adr/0004-lot-open-index.md)） |
+| `stock_event` | `(household_id, request_id)` が一意（I4）。`(household_id, id)` が一意。`CHECK (source IN ('manual', 'shopping', 'text', 'voice', 'receipt'))` |
+| `stock_event_line` | 主キー `(event_id, lot_id)`。複合外部キー `(household_id, event_id)` → `stock_event`、`(household_id, lot_id, item_id)` → `lot`（行の `item_id` がロットの品目と食い違えない）。`CHECK`：`restock` なら `delta > 0`、`consume` なら `delta < 0`、`adjust` なら `delta <> 0` |
+
+イベントとロットは削除しない（品目を消すときはアーカイブする）ので、外部キーは `NO ACTION` のままでよい。
+
+### 在庫の増減のコマンド（PR4 で実装）
+
+どれも `HouseholdScope` を受け取り、`household_id = scope.householdId` を条件に入れる。1つのコマンドは1つの D1 batch の書き込み（1回の読み取りを前に置くものがある）。結果は判別共用体で返す。
+
+純粋関数は `src/shared/stock.ts` にあり、サーバーとブラウザの両方が使う。
+
+| 関数 | 中身 |
+|---|---|
+| `lotOrder(lots)` | `expiresOn` の昇順（null は最後）、次に `purchasedOn`、次に `createdAt`、最後に `id` |
+| `allocateConsumption(lots, quantity)` | `{ kind: 'ok', takes: { lotId, take }[] }` か `{ kind: 'insufficient_stock', available }`。`remaining` が 0 のロットは `takes` に入れない |
+| `allocateAll(lots)` | `{ all: true }` 用。`remaining > 0` のロットをすべて `takes` にする |
+| `todayInTokyo(now)` | Asia/Tokyo の `LocalDate`。`restock` の `purchasedOn` の既定に使う |
+
+I3 は、`takes`（`restock` では1つのロット）という1つの値から、ロットの `UPDATE` とイベントの行の両方を作ることで守る。
+
+| コマンド | 結果 | batch の中身 |
+|---|---|---|
+| `restock(itemId, quantity, expiresOn, purchasedOn?, requestId, source)` | `ok` / `duplicate`（どちらも `items: { itemId, quantity }[]`）、`itemNotFound` | event の insert、lot の `INSERT ... SELECT ... FROM item WHERE id = ? AND household_id = ? AND archived_at IS NULL`、`+quantity` の行の insert、品目の個数の SELECT。品目が世帯になければ（アーカイブ済み、別の世帯を含む）lot の行ができず、行の外部キーが失敗して batch ごと戻る。買い物リストとの連動は PR6 で足す |
+| `consume(requestId, source, lines: { itemId, amount: { quantity } \| { all: true } }[])` | `ok` / `duplicate`（`items`）、`itemNotFound`、`insufficient_stock { itemId, available }`、`conflict` | 1つのイベントに全行をまとめる。event の insert、ロットごとの `UPDATE lot SET remaining = remaining - ? WHERE id = ? AND household_id = ?`、ロットごとの行（`-take`）の insert、個数の SELECT |
+| `adjustLot(lotId, remaining, expiresOn, requestId)` | `ok` / `duplicate`（`itemId`）、`lotNotFound`、`conflict` | 個数が変わるとき：event の insert、`INSERT ... SELECT ? - remaining FROM lot WHERE id = ?`（delta を batch の中で計算）、`UPDATE lot SET remaining, expires_on`。個数が同じで期限だけ変わるとき：行を持たない event の insert（requestId の記録用。台帳には影響しない）と `UPDATE lot SET expires_on`。どちらも先に requestId を調べ、すでにあれば `duplicate` にする。アーカイブ済みの品目のロットは `lotNotFound` |
+
+`consume` の流れ。
+
+1. 品目（アーカイブ済みを除く）と、`remaining > 0` のロットを1回の batch で読む。品目が1つでも世帯になければ `itemNotFound`。IN の一覧は `json_each(?)` の1つのパラメーターで渡す（D1 は1つの文に束縛できる値が100個まで）。
+2. 品目ごとに `allocateConsumption`（`{ all: true }` は `allocateAll`）で割り当てる。1つでも足りなければ、何も書かずに `insufficient_stock`（足りない最初の品目と、その個数）。`{ all: true }` で減らすものがすべてなければ、イベントを作らずに `ok`（個数は 0）。
+3. 書く。読んでから書くまでに相手が先に減らして `CHECK (remaining >= 0)` に違反すると、batch は全体が戻る。この失敗は、`requestId` のイベントがあるかを先に確かめ、あれば `duplicate`。なければ、メッセージが `CHECK constraint failed` のときだけ 1 に戻って読み直す。ほかのエラーは投げ直す。
+4. 再試行は12回まで（最初の1回と合わせて最大13回）。競り負けた回には必ず相手が1つ成功しているので、同時に13本までなら全部が通る。読み直したあとの合計が足りなければ `insufficient_stock`。足りるのに13回とも競り負ければ `conflict`（409）。再試行の上限は `commands/stockSupport.ts` の `MAX_RETRIES`。
+
+同じ `(household, requestId)` の2回目は、イベントの一意制約で batch が戻る。失敗のあとで `requestId` のイベントを探し、あれば `duplicate` として、そのイベントが触れた品目の今の個数を返す。何も二重には反映しない。同時に同じ `requestId` が届いても、1つだけが書く。
+
+`adjustLot` で2人が同時に同じ個数へ直したときは、後の batch の delta が 0 になり、行の `CHECK` で batch が戻る。読み直すと個数が同じなので、何もせずに `ok` を返す。
+
+### PR4 のルート
+
+| メソッドとパス | access |
+|---|---|
+| `POST /api/stock/restock` | household（`denial: () => '/api/stock/restock'`、`denialBody`）。本文 `{ requestId(uuid), itemId, quantity(1〜999), expiresOn(LocalDate \| null), purchasedOn? }`。200 `{ items: [{ itemId, quantity }] }`（変更後の個数）。品目がなければ 404 `{ error: 'itemNotFound' }`。`source` は `manual` |
+| `POST /api/stock/consume` | household（`denial: () => '/api/stock/consume'`、`denialBody`）。本文 `{ requestId, lines: ({ itemId, quantity } \| { itemId, all: true })[] }`、1〜100行、同じ品目の重複と、`quantity` と `all` の両方は 400。200 は restock と同じ。足りないと 409 `{ error: 'insufficient_stock', itemId, available }`、競り負けが続くと 409 `{ error: 'conflict' }`、品目がなければ 404 `itemNotFound` |
+| `PATCH /api/lots/:id` | household（`denial: (v) => '/api/lots/' + v.lotId`、`denialBody`）。本文 `{ requestId, remaining(0〜999), expiresOn }`。200 は品目の詳細（下）。ロットがなければ 404 `{ error: 'lotNotFound' }`、`conflict` は 409 |
+| `GET /api/items/:id` | household（`denial: (v) => '/api/items/' + v.itemId`）。200 `{ item, quantity, nearestExpiresOn, lots: [{ id, purchasedOn, expiresOn, remaining, initialQuantity }] }`。`lots` は `remaining > 0` のものだけを `lotOrder` で。アーカイブ済みと別の世帯は 404 |
+
+要求と応答のスキーマは `src/shared/api.ts`（`restockRequestSchema`、`consumeRequestSchema`、`adjustLotRequestSchema`、`stockResponseSchema`、`itemDetailResponseSchema`、`stockErrorSchema`）。画面は同じスキーマを import する。
 
 ### 買い物リスト
 
@@ -301,7 +354,7 @@ type AiUsage = {
 詳しくは [ADR 0002](../adr/0002-stock-source-of-truth-and-concurrency.md) に書いた。要点は次のとおり。
 
 - 個数の増減は差分で送る。A と B が同時に − を押すと、両方とも反映して2つ減る。これは2人が実際に1つずつ使ったときの結果と同じになる。
-- サーバーは、ロットを読み、`allocateConsumption` で割り当て、`UPDATE lot SET remaining = remaining - ?` を batch で書く。読んでから書くまでのあいだに相手が先に減らして `CHECK` に違反したら、batch は全体が取り消される。サーバーは読み直して3回まで再試行し、それでも足りなければ `insufficient_stock` を返す。
+- サーバーは、ロットを読み、`allocateConsumption` で割り当て、`UPDATE lot SET remaining = remaining - ?` を batch で書く。読んでから書くまでのあいだに相手が先に減らして `CHECK` に違反したら、batch は全体が取り消される。サーバーは読み直して12回まで再試行し、読み直して足りなければ `insufficient_stock`、足りるのに競り負け続けたら `conflict` を返す。同じ品目の残り5に − を10本同時に送るテストでは、再試行が0回だと `conflict` が出て、3回なら20回の実行すべてで5本成功・5本 `insufficient_stock` になった（実測）。1品目に1個ずつ10ロットあって10本を同時に送ると、3回では6本が `conflict` になったため12回にした。20本同時は7本が `conflict` のまま（実測）。家族の数人の使い方では起きないと判断した（推測）。
 - 品目の名前、カテゴリ、最低数などの編集は、後から書いたほうが勝つ。家族の数人で使う前提では、これで足りると判断した（推測）。
 - 画面は、操作のあとと、タブを開き直したときに読み直す。v1 ではリアルタイムの同期は作らない。
 
@@ -374,7 +427,7 @@ PR1 と PR2 の表。
 | `POST /api/invitations` | household（`caller-scoped`）。201 `{ id, url, expiresAt }` |
 | `DELETE /api/invitations/:id` | household（`denial: (v) => '/api/invitations/' + v.invitationId`）。204、世帯の中になければ 404、使用済みなら 409 `invitation_used` |
 
-拒否テストの `VictimIds` は `{ householdId, invitationId, categoryId, otherCategoryId, storeId, itemId }`。世帯 A が招待、店、品目を API で作り、既定のカテゴリの先頭2つとあわせて被害側の値として渡す。`otherCategoryId` は、カテゴリを消すルートの `moveTo` に使う。
+拒否テストの `VictimIds` は `{ householdId, invitationId, categoryId, otherCategoryId, storeId, itemId, lotId }`。世帯 A が招待、店、品目を API で作り、その品目を `restock` してロットを作り、既定のカテゴリの先頭2つとあわせて被害側の値として渡す。`otherCategoryId` は、カテゴリを消すルートの `moveTo` に使う。
 
 PR3 の表。
 
@@ -412,7 +465,7 @@ migrations/        drizzle-kit が出す SQL（番号は 0000 から）
 test/              vitest。Workers のランタイムと D1 のローカルで動く
 e2e/               Playwright
 eval/              AI の評価スクリプト。実データは .gitignore に入れる
-scripts/           probe.ts（速さと D1 の読み取り行数）、check-ledger.ts（I3 の確認）
+scripts/           probe.ts（速さと D1 の読み取り行数。品目200件、ロット約500件を入れて測る）、check-ledger.ts（I3 の確認。品目ごとに sum(delta) と sum(remaining) を比べ、ずれがあれば列挙して exit 1）
 ```
 
 ドメインの判断は `src/shared` と `src/server/commands` に集める。`routes` と `screens` には、条件分岐でドメインの判断を書かない。

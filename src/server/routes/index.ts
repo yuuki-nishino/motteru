@@ -3,9 +3,10 @@ import { googleCallback, googleLogin, logout } from './auth'
 import { createCategoryRoute, deleteCategoryRoute, renameCategoryRoute } from './categories'
 import { createHouseholdRoute, getHouseholdRoute, renameHouseholdRoute } from './household'
 import { acceptInvitationRoute, createInvitationRoute, revokeInvitationRoute } from './invitations'
-import { archiveItemRoute, createItemRoute, getInventoryRoute, updateItemRoute } from './items'
+import { archiveItemRoute, createItemRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
 import { getMe } from './me'
 import type { RouteDef } from './route'
+import { adjustLotRoute, consumeRoute, restockRoute } from './stock'
 import { createStoreRoute, deleteStoreRoute, renameStoreRoute } from './stores'
 import { testLogin } from './testLogin'
 import { expireInvitation } from './testInvitations'
@@ -61,6 +62,13 @@ export const routes: readonly RouteDef[] = [
 		handler: createItemRoute,
 	},
 	{
+		method: 'GET',
+		path: '/api/items/:id',
+		access: 'household',
+		denial: (v) => `/api/items/${v.itemId}`,
+		handler: getItemRoute,
+	},
+	{
 		method: 'PUT',
 		path: '/api/items/:id',
 		access: 'household',
@@ -74,6 +82,30 @@ export const routes: readonly RouteDef[] = [
 		access: 'household',
 		denial: (v) => `/api/items/${v.itemId}`,
 		handler: archiveItemRoute,
+	},
+	{
+		method: 'POST',
+		path: '/api/stock/restock',
+		access: 'household',
+		denial: () => '/api/stock/restock',
+		denialBody: (v) => ({ requestId: crypto.randomUUID(), itemId: v.itemId, quantity: 1, expiresOn: null }),
+		handler: restockRoute,
+	},
+	{
+		method: 'POST',
+		path: '/api/stock/consume',
+		access: 'household',
+		denial: () => '/api/stock/consume',
+		denialBody: (v) => ({ requestId: crypto.randomUUID(), lines: [{ itemId: v.itemId, quantity: 1 }] }),
+		handler: consumeRoute,
+	},
+	{
+		method: 'PATCH',
+		path: '/api/lots/:id',
+		access: 'household',
+		denial: (v) => `/api/lots/${v.lotId}`,
+		denialBody: () => ({ requestId: crypto.randomUUID(), remaining: 1, expiresOn: null }),
+		handler: adjustLotRoute,
 	},
 	{
 		method: 'POST',
