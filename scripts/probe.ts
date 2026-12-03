@@ -2,7 +2,7 @@ export {}
 const baseUrl = process.env.BASE_URL
 if (!baseUrl) throw new Error('BASE_URL is required')
 const RUNS = 20
-const ENDPOINTS = ['/api/me', '/api/household', '/api/inventory']
+const ENDPOINTS = ['/api/me', '/api/household', '/api/inventory', '/api/home']
 const SEED_ITEMS = 200
 const SEED_LOTS_PER_ITEM = (n: number) => (n < 100 ? 3 : 2)
 

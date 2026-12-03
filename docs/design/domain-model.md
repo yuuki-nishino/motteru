@@ -265,7 +265,10 @@ DB の制約（`migrations/0004_stock_lot_event.sql`）は次のとおり。
 | `lotOrder(lots)` | `expiresOn` の昇順（null は最後）、次に `purchasedOn`、次に `createdAt`、最後に `id` |
 | `allocateConsumption(lots, quantity)` | `{ kind: 'ok', takes: { lotId, take }[] }` か `{ kind: 'insufficient_stock', available }`。`remaining` が 0 のロットは `takes` に入れない |
 | `allocateAll(lots)` | `{ all: true }` 用。`remaining > 0` のロットをすべて `takes` にする |
-| `todayInTokyo(now)` | Asia/Tokyo の `LocalDate`。`restock` の `purchasedOn` の既定に使う |
+| `todayInTokyo(now)` | Asia/Tokyo の `LocalDate`。`restock` の `purchasedOn` の既定に使う。ホームの「今日」もこれで決める |
+| `addDays(date, n)` | `LocalDate` に日数を足す（月や年をまたぐ）。UTC の暦で数える |
+| `nearExpiryCutoff(today)` | `addDays(today, NEAR_EXPIRY_DAYS)`（3日、仮決め）。ロットは `remaining > 0` かつ `expiresOn` が null でなく `expiresOn <= cutoff` のとき「期限が近い」。期限切れも含む。SQL の条件はこの値を渡して作る |
+| `daysLeft(expiresOn, today)` | `expiresOn` までの日数。期限切れは負、今日は 0 |
 
 I3 は、`takes`（`restock` では1つのロット）という1つの値から、ロットの `UPDATE` とイベントの行の両方を作ることで守る。
 
@@ -296,6 +299,14 @@ I3 は、`takes`（`restock` では1つのロット）という1つの値から�
 | `GET /api/items/:id` | household（`denial: (v) => '/api/items/' + v.itemId`）。200 `{ item, quantity, nearestExpiresOn, lots: [{ id, purchasedOn, expiresOn, remaining, initialQuantity }] }`。`lots` は `remaining > 0` のものだけを `lotOrder` で。アーカイブ済みと別の世帯は 404 |
 
 要求と応答のスキーマは `src/shared/api.ts`（`restockRequestSchema`、`consumeRequestSchema`、`adjustLotRequestSchema`、`stockResponseSchema`、`itemDetailResponseSchema`、`stockErrorSchema`）。画面は同じスキーマを import する。
+
+### PR5 のルート
+
+| メソッドとパス | access |
+|---|---|
+| `GET /api/home` | household（`caller-scoped`）。200 `{ today, expiring, low }`（`homeResponseSchema`）。`today` はサーバーが `todayInTokyo(now)` で決める。`expiring` は期限が近いロット（アーカイブ済みの品目を除く）を `expiresOn` の昇順、次に品目名、次に `lotId` で最大50行。各行は `{ lotId, itemId, name, unit, remaining, itemQuantity, expiresOn, daysLeft }`。`itemQuantity` は品目の `remaining > 0` のロットの合計。`low` は `{ itemId, name, unit, quantity, minQuantity }` を `quantity / minQuantity` の昇順、次に品目名で並べる |
+
+`GET /api/home` は1回の D1 batch で2つのクエリを読む。1つ目は `lot` と `item` を結んで上位50行に絞ってから、その行だけ `itemQuantity` を数える。2つ目は最低数のある品目から `lot` を左結合して集計する。手元で品目200件、ロット500件を入れて測ると、読み取り行数は943、p95は8ms。ロット500件がすべて3日以内という極端なデータでは、読み取り行数が1,920になる（インデックスは足していない。現実のデータではそこまで偏らないため、足さずに様子を見る）。
 
 ### 買い物リスト
 
@@ -390,8 +401,8 @@ AI の案そのもの（確認画面で直している途中の内容）はサ�
 |---|---|
 | 品目の個数 | `sum(lot.remaining)` |
 | 品目のいちばん近い期限 | `remaining > 0` のロットの `min(expiresOn)` |
-| 期限が近いもの | `remaining > 0` かつ `expiresOn <= 今日 + 3日` のロット（3日は仮決め） |
-| 最低数を下回った必需品 | `minQuantity != null` かつ 個数 `< minQuantity` |
+| 期限が近いもの | `remaining > 0` かつ `expiresOn <= 今日 + 3日` のロット（3日は仮決め。期限切れも含む。期限なしは入らない。今日は `todayInTokyo`）。`GET /api/home` が求める |
+| 最低数を下回った必需品 | `minQuantity != null` かつ 個数 `< minQuantity`（ロットのない品目は個数 0）。アーカイブ済みは入らない |
 | リストに追加済み | 同じ品目の open なリスト項目がある |
 
 ## ルート一覧とアクセス区分
