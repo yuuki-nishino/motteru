@@ -194,3 +194,31 @@ export const stockErrorSchema = z.discriminatedUnion('error', [
 	z.object({ error: z.literal('lotNotFound') }),
 ])
 export type StockError = z.infer<typeof stockErrorSchema>
+
+export const homeExpiringSchema = z.object({
+	lotId: lotIdSchema,
+	itemId: itemIdSchema,
+	name: z.string(),
+	unit: z.string(),
+	remaining: z.number().int().min(1),
+	itemQuantity: z.number().int().min(1),
+	expiresOn: localDateSchema,
+	daysLeft: z.number().int(),
+})
+export type HomeExpiringDto = z.infer<typeof homeExpiringSchema>
+
+export const homeLowSchema = z.object({
+	itemId: itemIdSchema,
+	name: z.string(),
+	unit: z.string(),
+	quantity: z.number().int().min(0),
+	minQuantity: z.number().int().min(1),
+})
+export type HomeLowDto = z.infer<typeof homeLowSchema>
+
+export const homeResponseSchema = z.object({
+	today: localDateSchema,
+	expiring: z.array(homeExpiringSchema),
+	low: z.array(homeLowSchema),
+})
+export type HomeResponse = z.infer<typeof homeResponseSchema>

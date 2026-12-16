@@ -36,6 +36,13 @@
       "when": 1796147996573,
       "tag": "0004_stock_lot_event",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797408305511,
+      "tag": "0005_home_indexes",
+      "breakpoints": true
     }
   ]
 }

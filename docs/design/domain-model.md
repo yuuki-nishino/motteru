@@ -248,7 +248,7 @@ DB の制約（`migrations/0004_stock_lot_event.sql`）は次のとおり。
 
 | 表 | 制約 |
 |---|---|
-| `lot` | `CHECK (initial_quantity >= 1)`、`CHECK (remaining >= 0)`。`(household_id, id)` と `(household_id, id, item_id)` が一意。複合外部キー `(household_id, item_id)` → `item`。部分インデックス `lot_household_item_open (household_id, item_id, expires_on, remaining) WHERE remaining > 0`（[ADR 0004](../adr/0004-lot-open-index.md)） |
+| `lot` | `CHECK (initial_quantity >= 1)`、`CHECK (remaining >= 0)`。`(household_id, id)` と `(household_id, id, item_id)` が一意。複合外部キー `(household_id, item_id)` → `item`。部分インデックス `lot_household_item_open (household_id, item_id, expires_on, remaining) WHERE remaining > 0`（[ADR 0004](../adr/0004-lot-open-index.md)）と、`lot_household_expiry_open (household_id, expires_on, id, item_id, remaining) WHERE remaining > 0 AND expires_on IS NOT NULL`（`migrations/0005_home_indexes.sql`、[ADR 0006](../adr/0006-home-query-shape.md)） |
 | `stock_event` | `(household_id, request_id)` が一意（I4）。`(household_id, id)` が一意。`CHECK (source IN ('manual', 'shopping', 'text', 'voice', 'receipt'))` |
 | `stock_event_line` | 主キー `(event_id, lot_id)`。複合外部キー `(household_id, event_id)` → `stock_event`、`(household_id, lot_id, item_id)` → `lot`（行の `item_id` がロットの品目と食い違えない）。`CHECK`：`restock` なら `delta > 0`、`consume` なら `delta < 0`、`adjust` なら `delta <> 0` |
 
@@ -265,7 +265,10 @@ DB の制約（`migrations/0004_stock_lot_event.sql`）は次のとおり。
 | `lotOrder(lots)` | `expiresOn` の昇順（null は最後）、次に `purchasedOn`、次に `createdAt`、最後に `id` |
 | `allocateConsumption(lots, quantity)` | `{ kind: 'ok', takes: { lotId, take }[] }` か `{ kind: 'insufficient_stock', available }`。`remaining` が 0 のロットは `takes` に入れない |
 | `allocateAll(lots)` | `{ all: true }` 用。`remaining > 0` のロットをすべて `takes` にする |
-| `todayInTokyo(now)` | Asia/Tokyo の `LocalDate`。`restock` の `purchasedOn` の既定に使う |
+| `todayInTokyo(now)` | Asia/Tokyo の `LocalDate`。`restock` の `purchasedOn` の既定に使う。ホームの「今日」もこれで決める |
+| `addDays(date, n)` | `LocalDate` に日数を足す（月や年をまたぐ）。UTC の暦で数える |
+| `nearExpiryCutoff(today)` | `addDays(today, NEAR_EXPIRY_DAYS)`（3日、仮決め）。ロットは `remaining > 0` かつ `expiresOn` が null でなく `expiresOn <= cutoff` のとき「期限が近い」。期限切れも含む。SQL の条件はこの値を渡して作る |
+| `daysLeft(expiresOn, today)` | `expiresOn` までの日数。期限切れは負、今日は 0 |
 
 I3 は、`takes`（`restock` では1つのロット）という1つの値から、ロットの `UPDATE` とイベントの行の両方を作ることで守る。
 
@@ -296,6 +299,38 @@ I3 は、`takes`（`restock` では1つのロット）という1つの値から�
 | `GET /api/items/:id` | household（`denial: (v) => '/api/items/' + v.itemId`）。200 `{ item, quantity, nearestExpiresOn, lots: [{ id, purchasedOn, expiresOn, remaining, initialQuantity }] }`。`lots` は `remaining > 0` のものだけを `lotOrder` で。アーカイブ済みと別の世帯は 404 |
 
 要求と応答のスキーマは `src/shared/api.ts`（`restockRequestSchema`、`consumeRequestSchema`、`adjustLotRequestSchema`、`stockResponseSchema`、`itemDetailResponseSchema`、`stockErrorSchema`）。画面は同じスキーマを import する。
+
+### PR5 のルート
+
+| メソッドとパス | access |
+|---|---|
+| `GET /api/home` | household（`caller-scoped`）。200 `{ today, expiring, low }`（`homeResponseSchema`）。`today` はサーバーが `todayInTokyo(now)` で決める。`expiring` は期限が近いロット（アーカイブ済みの品目を除く）を `expiresOn` の昇順、次に品目名、次に `lotId` で最大50行。各行は `{ lotId, itemId, name, unit, remaining, itemQuantity, expiresOn, daysLeft }`。`itemQuantity` は品目の `remaining > 0` のロットの合計。`low` は `{ itemId, name, unit, quantity, minQuantity }` を `quantity / minQuantity` の昇順、次に品目名で並べる |
+
+`GET /api/home` は1回の D1 batch で2つのクエリを読む（[ADR 0006](../adr/0006-home-query-shape.md)）。
+
+- 1つ目（`expiring`）：`nearest` は `lot` と `item` を結び、`expiresOn`、品目名、`lotId` の順に並べて上位50行に絞る。`lot_household_expiry_open` を `(household_id, expires_on)` の範囲で引く。SQLite は期限の同じ日ごとにまとめて並べ替え、50行そろった日で読むのをやめる。次に、`nearest` の行から品目を重複なしで取り出し（`GROUP BY item_id`）、品目ごとに1回だけ `lot_household_item_open` で `remaining` の合計を求める（`quantities`）。最後に `nearest` と `quantities` を `item_id` で結ぶ。`itemQuantity` を行ごとに数えると、1品目にロットが多いとき50回同じ合計を読む。
+- 2つ目（`low`）：最低数のある品目を `item_household_essential (household_id, id, name, unit, min_quantity) WHERE min_quantity IS NOT NULL AND archived_at IS NULL` で読み、品目ごとに `lot_household_item_open` で合計を求める。`quantity < minQuantity` の絞り込みと並べ替えはアプリ側で行う（SQL の `HAVING` や外側の `WHERE` に書くと、合計の副問い合わせが2回走って読み取りが増える）。
+- 読み取り行数の見立て：`expiring` は、期限が同じ日のロットを3回ずつ（インデックス、`item`、並べ替え）に、期限の近い品目のロット数と同じだけ。`low` は、最低数のある品目1件につき、そのロット数に2を足した行数。
+
+手元の D1（miniflare）で、ロットを500件入れて測った `GET /api/home` の `x-d1-rows-read`（基準は1,500行以下）。
+
+| 形 | 変更前 | 変更後 |
+|---|---|---|
+| 品目1件、ロット500件、すべて3日以内、最低数なし | 25,508（インデックスだけ足した場合） | 1,208 |
+| 品目20件、ロット500件、1割が3日以内、最低数なし | 1,924 | 434 |
+| 品目50件、ロット500件、すべて3日以内、最低数なし | 2,101 | 933 |
+| 品目100件、ロット500件、3日以内なし、最低数なし | 計測なし | 7 |
+| 品目200件、ロット500件、すべて3日以内、最低数なし | 1,863 | 965 |
+| 品目200件、ロット500件、1割が3日以内、最低数なし | 計測なし | 491 |
+| 品目200件、ロット500件、1割が3日以内、すべて最低数あり | 1,683 | 1,391 |
+| 品目1件、ロット500件、すべて3日以内、最低数あり | 27,005 | 1,709（基準超え） |
+| 品目200件、ロット500件、すべて3日以内、すべて最低数あり | 2,562 | 1,864（基準超え） |
+| 品目500件、ロット500件、すべて3日以内、すべて最低数あり | 3,103 | 2,404（基準超え） |
+| 品目500件、ロット500件、3日以内なし、すべて最低数あり | 2,004 | 1,506（基準超え。6行） |
+| 品目500件、ロット500件、期限なし、すべて最低数あり | 2,004 | 1,506（基準超え。6行） |
+| 品目500件、ロット500件、すべて3日以内、250件アーカイブ、すべて最低数あり | 2,353 | 1,572（基準超え） |
+
+基準を超える5つの形は、最低数のある品目が200件以上あるか、1品目にロットが500件ある形。`low` が品目ごとに合計を読むので、「最低数のある品目数 × 2 + そのロット数」より下がらない。これを下げるには、品目に個数を持たせるなどの変更が要り、[ADR 0002](../adr/0002-stock-source-of-truth-and-concurrency.md) を変えることになるので、ここでは見送った。v1 の目安（品目200件、最低数のある品目はその一部）では基準を満たす。p95 は手元では測っていない。
 
 ### 買い物リスト
 
@@ -390,8 +425,8 @@ AI の案そのもの（確認画面で直している途中の内容）はサ�
 |---|---|
 | 品目の個数 | `sum(lot.remaining)` |
 | 品目のいちばん近い期限 | `remaining > 0` のロットの `min(expiresOn)` |
-| 期限が近いもの | `remaining > 0` かつ `expiresOn <= 今日 + 3日` のロット（3日は仮決め） |
-| 最低数を下回った必需品 | `minQuantity != null` かつ 個数 `< minQuantity` |
+| 期限が近いもの | `remaining > 0` かつ `expiresOn <= 今日 + 3日` のロット（3日は仮決め。期限切れも含む。期限なしは入らない。今日は `todayInTokyo`）。`GET /api/home` が求める |
+| 最低数を下回った必需品 | `minQuantity != null` かつ 個数 `< minQuantity`（ロットのない品目は個数 0）。アーカイブ済みは入らない |
 | リストに追加済み | 同じ品目の open なリスト項目がある |
 
 ## ルート一覧とアクセス区分

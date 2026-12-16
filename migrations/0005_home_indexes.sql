@@ -1,0 +1,2 @@
+CREATE INDEX `item_household_essential` ON `item` (`household_id`,`id`,`name`,`unit`,`min_quantity`) WHERE "item"."min_quantity" IS NOT NULL AND "item"."archived_at" IS NULL;--> statement-breakpoint
+CREATE INDEX `lot_household_expiry_open` ON `lot` (`household_id`,`expires_on`,`id`,`item_id`,`remaining`) WHERE "lot"."remaining" > 0 AND "lot"."expires_on" IS NOT NULL;

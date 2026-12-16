@@ -1,6 +1,7 @@
 import type { Env } from '../env'
 import { googleCallback, googleLogin, logout } from './auth'
 import { createCategoryRoute, deleteCategoryRoute, renameCategoryRoute } from './categories'
+import { getHomeRoute } from './home'
 import { createHouseholdRoute, getHouseholdRoute, renameHouseholdRoute } from './household'
 import { acceptInvitationRoute, createInvitationRoute, revokeInvitationRoute } from './invitations'
 import { archiveItemRoute, createItemRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
@@ -46,6 +47,13 @@ export const routes: readonly RouteDef[] = [
 		handler: revokeInvitationRoute,
 	},
 	{ method: 'POST', path: '/api/invitations/:token/accept', access: 'user', handler: acceptInvitationRoute },
+	{
+		method: 'GET',
+		path: '/api/home',
+		access: 'household',
+		denial: 'caller-scoped',
+		handler: getHomeRoute,
+	},
 	{
 		method: 'GET',
 		path: '/api/inventory',

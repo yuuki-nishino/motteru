@@ -56,3 +56,17 @@ const TOKYO_OFFSET_MS = 9 * 60 * 60 * 1000
 
 export const todayInTokyo = (now: Date): LocalDate =>
 	new Date(now.getTime() + TOKYO_OFFSET_MS).toISOString().slice(0, 10) as LocalDate
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export const NEAR_EXPIRY_DAYS = 3
+export const MAX_HOME_EXPIRING = 50
+
+const dayNumber = (date: LocalDate): number => Date.parse(`${date}T00:00:00Z`) / DAY_MS
+
+export const addDays = (date: LocalDate, days: number): LocalDate =>
+	new Date((dayNumber(date) + days) * DAY_MS).toISOString().slice(0, 10) as LocalDate
+
+export const daysLeft = (expiresOn: LocalDate, today: LocalDate): number => dayNumber(expiresOn) - dayNumber(today)
+
+export const nearExpiryCutoff = (today: LocalDate): LocalDate => addDays(today, NEAR_EXPIRY_DAYS)

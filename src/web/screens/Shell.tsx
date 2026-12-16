@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { HouseholdDto, UserDto } from '../../shared/api'
 import { itemIdSchema } from '../../shared/ids'
+import { Home } from './Home'
 import { Inventory } from './Inventory'
 import { ItemDetail } from './ItemDetail'
 import { Settings } from './Settings'
@@ -84,6 +85,8 @@ export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 					<Settings user={user} household={household} onRenamed={onRenamed} onLoggedOut={onLoggedOut} />
 				) : current.path === '/inventory' ? (
 					<Inventory go={go} />
+				) : current.path === '/' ? (
+					<Home go={go} />
 				) : (
 					<div className="card empty">まだ何もありません。</div>
 				)}

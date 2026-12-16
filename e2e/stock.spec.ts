@@ -78,6 +78,25 @@ test('milk with two expiry dates loses from the nearer lot, and the minus stops 
 	await expect(page.getByRole('button', { name: '牛乳を減らす' })).toBeEnabled()
 })
 
+test('the detail opened right after a slow minus waits for the write and shows the new quantity', async ({ page }) => {
+	await startHousehold(page, 'stock-slow-write')
+	await openInventory(page)
+	await addItem(page, { name: '牛乳', category: '生鮮食品', unit: '本' })
+	for (let i = 1; i <= 5; i++) {
+		await page.getByRole('button', { name: '牛乳を増やす' }).click()
+		await expect(row(page, '牛乳')).toContainText(`${i}本`)
+	}
+
+	await page.route('**/api/stock/consume', async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 800))
+		await route.continue()
+	})
+	await page.getByRole('button', { name: '牛乳を減らす' }).click()
+	await page.getByRole('button', { name: '牛乳の詳細' }).click()
+	await expect(page.getByRole('heading', { name: '牛乳' })).toBeVisible()
+	await expect(page.locator('.big')).toHaveText('4 本')
+})
+
 test('the detail address works on a direct open, with back and forward, and an unknown item returns to the list', async ({ page }) => {
 	await startHousehold(page, 'stock-route')
 	await openInventory(page)
@@ -235,6 +254,21 @@ test('a saved item shows at once even when the re-read is slow, and the same nam
 	await expect(page.getByRole('alert')).toContainText('「牛乳」はすでにあります')
 	await page.getByRole('button', { name: 'やめる' }).click()
 	await expect(row(page, '牛乳')).toHaveCount(1)
+})
+
+test('the expiry pill on a lot in the item detail keeps its size', async ({ page }) => {
+	await startHousehold(page, 'stock-pill')
+	await openInventory(page)
+	await addItem(page, { name: '豆腐', category: '生鮮食品', unit: 'パック' })
+	await page.getByRole('button', { name: '豆腐の詳細' }).click()
+	await addLot(page, { quantity: '1', expiresOn: '2030-01-01' })
+	const pill = lots(page).first().locator('.pill')
+	await expect(pill).toBeVisible()
+	const style = await pill.evaluate((el) => {
+		const computed = getComputedStyle(el)
+		return { fontSize: computed.fontSize, padding: computed.padding }
+	})
+	expect(style).toEqual({ fontSize: '12px', padding: '3px 8px' })
 })
 
 test('the ledger matches the lots after all the stock changes', async () => {
