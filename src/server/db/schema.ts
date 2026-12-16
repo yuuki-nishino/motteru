@@ -129,6 +129,9 @@ export const item = sqliteTable(
 			.where(sql`${t.barcode} IS NOT NULL`),
 		index('item_household_category').on(t.householdId, t.categoryId),
 		index('item_household_store').on(t.householdId, t.usualStoreId),
+		index('item_household_essential')
+			.on(t.householdId, t.id, t.name, t.unit, t.minQuantity)
+			.where(sql`${t.minQuantity} IS NOT NULL AND ${t.archivedAt} IS NULL`),
 		check('item_min_quantity', sql`${t.minQuantity} IS NULL OR ${t.minQuantity} >= 1`),
 	],
 )
@@ -188,6 +191,9 @@ export const lot = sqliteTable(
 		index('lot_household_item_open')
 			.on(t.householdId, t.itemId, t.expiresOn, t.remaining)
 			.where(sql`${t.remaining} > 0`),
+		index('lot_household_expiry_open')
+			.on(t.householdId, t.expiresOn, t.id, t.itemId, t.remaining)
+			.where(sql`${t.remaining} > 0 AND ${t.expiresOn} IS NOT NULL`),
 		check('lot_initial_quantity', sql`${t.initialQuantity} >= 1`),
 		check('lot_remaining', sql`${t.remaining} >= 0`),
 	],
