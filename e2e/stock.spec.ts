@@ -237,6 +237,21 @@ test('a saved item shows at once even when the re-read is slow, and the same nam
 	await expect(row(page, '牛乳')).toHaveCount(1)
 })
 
+test('the expiry pill on a lot in the item detail keeps its size', async ({ page }) => {
+	await startHousehold(page, 'stock-pill')
+	await openInventory(page)
+	await addItem(page, { name: '豆腐', category: '生鮮食品', unit: 'パック' })
+	await page.getByRole('button', { name: '豆腐の詳細' }).click()
+	await addLot(page, { quantity: '1', expiresOn: '2030-01-01' })
+	const pill = lots(page).first().locator('.pill')
+	await expect(pill).toBeVisible()
+	const style = await pill.evaluate((el) => {
+		const computed = getComputedStyle(el)
+		return { fontSize: computed.fontSize, padding: computed.padding }
+	})
+	expect(style).toEqual({ fontSize: '12px', padding: '3px 8px' })
+})
+
 test('the ledger matches the lots after all the stock changes', async () => {
 	test.skip(!!process.env.BASE_URL, 'check-ledger runs against the local D1 only')
 	test.setTimeout(120_000)

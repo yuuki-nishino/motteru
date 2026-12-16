@@ -134,7 +134,7 @@ ul.items li + li .itemrow { border-top: 1px solid #EEEDE8; }
 .sbtn:disabled { opacity: 0.35; cursor: default; }
 .k { flex: 1; min-width: 0; color: #5E5D58; font-size: 14px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .v { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
-.lot .home-row .pill { font-size: 12px; padding: 3px 8px; }
+.lot .pill { font-size: 12px; padding: 3px 8px; }
 .lot-form { display: flex; flex-direction: column; gap: 12px; }
 .add-lot, .add-lot-btn { margin-top: 8px; }
 .add-lot-btn { width: 100%; }
