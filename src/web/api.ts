@@ -23,17 +23,36 @@ import {
 	storeSchema,
 } from '../shared/api'
 
+const inFlightWrites = new Set<Promise<unknown>>()
+
+// A read started while a write is still on the wire can be answered before the write commits,
+// so every GET waits for the writes in flight. Only the fetch itself is tracked, so a read
+// issued after a write's response (its own reload, the 409 recovery) never waits on that write.
+function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+	if ((init.method ?? 'GET') === 'GET') {
+		return Promise.all([...inFlightWrites]).then(() => fetch(path, init))
+	}
+	const write = fetch(path, init)
+	const settled = write.then(
+		() => undefined,
+		() => undefined,
+	)
+	inFlightWrites.add(settled)
+	void settled.then(() => inFlightWrites.delete(settled))
+	return write
+}
+
 export type MeResult = { kind: 'unauthenticated' } | { kind: 'ok'; me: MeResponse }
 
 export async function fetchMe(): Promise<MeResult> {
-	const res = await fetch('/api/me')
+	const res = await apiFetch('/api/me')
 	if (res.status === 401) return { kind: 'unauthenticated' }
 	if (!res.ok) throw new Error(`GET /api/me failed: ${res.status}`)
 	return { kind: 'ok', me: meResponseSchema.parse(await res.json()) }
 }
 
 export async function createHousehold(name: string): Promise<MeResponse> {
-	const res = await fetch('/api/household', {
+	const res = await apiFetch('/api/household', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ name }),
@@ -53,7 +72,7 @@ async function sendJson<T>(
 	schema: { parse: (value: unknown) => T },
 	body?: unknown,
 ): Promise<T> {
-	const res = await fetch(path, {
+	const res = await apiFetch(path, {
 		method,
 		headers: body === undefined ? undefined : { 'content-type': 'application/json' },
 		body: body === undefined ? undefined : JSON.stringify(body),
@@ -63,7 +82,7 @@ async function sendJson<T>(
 }
 
 async function sendNoContent(method: string, path: string): Promise<void> {
-	const res = await fetch(path, { method })
+	const res = await apiFetch(path, { method })
 	if (!res.ok) throw new Error(`${method} ${path} failed: ${res.status}`)
 }
 
@@ -75,12 +94,12 @@ export const createInvitation = () =>
 	sendJson('POST', '/api/invitations', createInvitationResponseSchema)
 
 export async function revokeInvitation(id: string): Promise<void> {
-	const res = await fetch(`/api/invitations/${id}`, { method: 'DELETE' })
+	const res = await apiFetch(`/api/invitations/${id}`, { method: 'DELETE' })
 	if (!res.ok && res.status !== 409) throw new Error(`DELETE /api/invitations failed: ${res.status}`)
 }
 
 export async function logout(): Promise<void> {
-	const res = await fetch('/api/auth/logout', { method: 'POST' })
+	const res = await apiFetch('/api/auth/logout', { method: 'POST' })
 	if (!res.ok) throw new Error(`POST /api/auth/logout failed: ${res.status}`)
 }
 
@@ -89,7 +108,7 @@ export type AcceptOutcome =
 	| { kind: 'refused'; error: AcceptInvitationError }
 
 export async function acceptInvitation(token: string): Promise<AcceptOutcome> {
-	const res = await fetch(`/api/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST' })
+	const res = await apiFetch(`/api/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST' })
 	if (res.ok) return { kind: 'joined', me: meResponseSchema.parse(await res.json()) }
 	if (res.status === 404 || res.status === 409) {
 		const parsed = acceptInvitationErrorSchema.safeParse(await res.json().catch(() => null))
@@ -98,25 +117,9 @@ export async function acceptInvitation(token: string): Promise<AcceptOutcome> {
 	throw new Error(`POST /api/invitations/:token/accept failed: ${res.status}`)
 }
 
-const inFlightStockWrites = new Set<Promise<unknown>>()
+export const fetchHome = () => sendJson('GET', '/api/home', homeResponseSchema)
 
-function trackStockWrite<T>(write: Promise<T>): Promise<T> {
-	const settled = write.then(
-		() => undefined,
-		() => undefined,
-	)
-	inFlightStockWrites.add(settled)
-	void settled.then(() => inFlightStockWrites.delete(settled))
-	return write
-}
-
-// A read started while a stock write is still on the wire can be answered before the write commits, so it waits for them.
-const afterStockWrites = () => Promise.all([...inFlightStockWrites])
-
-export const fetchHome = () => afterStockWrites().then(() => sendJson('GET', '/api/home', homeResponseSchema))
-
-export const fetchInventory = () =>
-	afterStockWrites().then(() => sendJson('GET', '/api/inventory', inventoryResponseSchema))
+export const fetchInventory = () => sendJson('GET', '/api/inventory', inventoryResponseSchema)
 
 export const createItem = (request: ItemRequest) => sendJson('POST', '/api/items', itemSchema, request)
 
@@ -142,22 +145,13 @@ export const deleteStore = (id: string) => sendNoContent('DELETE', `/api/stores/
 
 export type StockOutcome<T> = { kind: 'ok'; value: T } | { kind: 'refused'; error: StockError }
 
-function sendStock<T>(
+async function sendStock<T>(
 	method: string,
 	path: string,
 	schema: { parse: (value: unknown) => T },
 	body: object,
 ): Promise<StockOutcome<T>> {
-	return trackStockWrite(sendStockNow(method, path, schema, body))
-}
-
-async function sendStockNow<T>(
-	method: string,
-	path: string,
-	schema: { parse: (value: unknown) => T },
-	body: object,
-): Promise<StockOutcome<T>> {
-	const res = await fetch(path, {
+	const res = await apiFetch(path, {
 		method,
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
@@ -180,8 +174,7 @@ export const adjustLot = (lotId: string, request: Omit<AdjustLotRequest, 'reques
 	sendStock<ItemDetailResponse>('PATCH', `/api/lots/${lotId}`, itemDetailResponseSchema, request)
 
 export async function fetchItemDetail(id: string): Promise<ItemDetailResponse | null> {
-	await afterStockWrites()
-	const res = await fetch(`/api/items/${id}`)
+	const res = await apiFetch(`/api/items/${id}`)
 	if (res.status === 404) return null
 	if (!res.ok) throw new Error(`GET /api/items/:id failed: ${res.status}`)
 	return itemDetailResponseSchema.parse(await res.json())

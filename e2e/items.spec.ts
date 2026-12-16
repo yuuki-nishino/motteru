@@ -101,3 +101,23 @@ test('deleting a category asks where its items go, and deleting a store unsets i
 	await expect(row).toContainText('調味料')
 	await expect(row).not.toContainText('ドラッグストアB')
 })
+
+test('opening the inventory right after deleting a category waits for the delete and shows the moved item', async ({ page }) => {
+	await startHousehold(page, 'items')
+	await tabs(page).getByRole('link', { name: '在庫' }).click()
+	await addItem(page, { name: '洗剤', category: '日用品', unit: '本' })
+
+	await page.route('**/api/categories/**', async (route) => {
+		if (route.request().method() !== 'DELETE') return route.fallback()
+		await new Promise((resolve) => setTimeout(resolve, 800))
+		await route.continue()
+	})
+
+	await tabs(page).getByRole('link', { name: '設定' }).click()
+	await page.getByRole('button', { name: '日用品を編集' }).click()
+	await page.getByLabel('品目の移し先').selectOption({ label: '調味料' })
+	await page.getByRole('button', { name: '品目を移して削除' }).click()
+	await tabs(page).getByRole('link', { name: '在庫' }).click()
+
+	await expect(page.locator('ul.items li', { hasText: '洗剤' })).toContainText('調味料')
+})
