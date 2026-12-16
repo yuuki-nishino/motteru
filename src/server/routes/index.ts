@@ -7,6 +7,7 @@ import { acceptInvitationRoute, createInvitationRoute, revokeInvitationRoute } f
 import { archiveItemRoute, createItemRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
 import { getMe } from './me'
 import type { RouteDef } from './route'
+import { addToShoppingRoute, checkShoppingRoute, getShoppingRoute, removeFromShoppingRoute } from './shopping'
 import { adjustLotRoute, consumeRoute, restockRoute } from './stock'
 import { createStoreRoute, deleteStoreRoute, renameStoreRoute } from './stores'
 import { testLogin } from './testLogin'
@@ -114,6 +115,36 @@ export const routes: readonly RouteDef[] = [
 		denial: (v) => `/api/lots/${v.lotId}`,
 		denialBody: () => ({ requestId: crypto.randomUUID(), remaining: 1, expiresOn: null }),
 		handler: adjustLotRoute,
+	},
+	{
+		method: 'GET',
+		path: '/api/shopping',
+		access: 'household',
+		denial: 'caller-scoped',
+		handler: getShoppingRoute,
+	},
+	{
+		method: 'POST',
+		path: '/api/shopping',
+		access: 'household',
+		denial: () => '/api/shopping',
+		denialBody: (v) => ({ lines: [{ itemId: v.itemId, quantity: 1 }] }),
+		handler: addToShoppingRoute,
+	},
+	{
+		method: 'DELETE',
+		path: '/api/shopping/:id',
+		access: 'household',
+		denial: (v) => `/api/shopping/${v.entryId}`,
+		handler: removeFromShoppingRoute,
+	},
+	{
+		method: 'POST',
+		path: '/api/shopping/:id/check',
+		access: 'household',
+		denial: (v) => `/api/shopping/${v.entryId}/check`,
+		denialBody: () => ({ requestId: crypto.randomUUID(), quantity: 1, expiresOn: null }),
+		handler: checkShoppingRoute,
 	},
 	{
 		method: 'POST',

@@ -60,7 +60,10 @@ export async function getItemDetail(
 ): Promise<ItemDetailResponse | null> {
 	const [[found], lots] = await db.batch([
 		db
-			.select(itemColumns)
+			.select({
+				...itemColumns,
+				onList: sql<boolean>`EXISTS (SELECT 1 FROM shopping_list_entry AS listed WHERE listed.household_id = item.household_id AND listed.item_id = item.id AND listed.state = 'open')`.mapWith(Boolean),
+			})
 			.from(item)
 			.where(and(eq(item.id, itemId), eq(item.householdId, scope.householdId), isNull(item.archivedAt))),
 		db
@@ -77,8 +80,10 @@ export async function getItemDetail(
 	])
 	if (!found) return null
 	const ordered = lotOrder(lots)
+	const { onList, ...itemFields } = found
 	return {
-		item: found,
+		item: itemFields,
+		onList,
 		quantity: ordered.reduce((sum, row) => sum + row.remaining, 0),
 		nearestExpiresOn: ordered[0]?.expiresOn ?? null,
 		lots: ordered.map(({ createdAt: _createdAt, ...row }) => row),

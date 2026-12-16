@@ -64,6 +64,7 @@ export async function getHome(db: Db, scope: HouseholdScope, today: LocalDate): 
 				unit: item.unit,
 				quantity: sql<number>`COALESCE((SELECT SUM(open_lot.remaining) FROM lot AS open_lot WHERE open_lot.household_id = item.household_id AND open_lot.item_id = item.id AND open_lot.remaining > 0), 0)`.mapWith(Number),
 				minQuantity: sql<number>`${item.minQuantity}`,
+				onList: sql<boolean>`EXISTS (SELECT 1 FROM shopping_list_entry AS listed WHERE listed.household_id = item.household_id AND listed.item_id = item.id AND listed.state = 'open')`.mapWith(Boolean),
 			})
 			.from(item)
 			.where(and(eq(item.householdId, scope.householdId), isNull(item.archivedAt), isNotNull(item.minQuantity))),

@@ -7,6 +7,7 @@ import {
 	itemIdSchema,
 	localDateSchema,
 	lotIdSchema,
+	shoppingListEntryIdSchema,
 	storeIdSchema,
 	userIdSchema,
 } from './ids'
@@ -183,6 +184,7 @@ export const itemDetailResponseSchema = z.object({
 	item: itemSchema,
 	quantity: z.number().int().min(0),
 	nearestExpiresOn: localDateSchema.nullable(),
+	onList: z.boolean(),
 	lots: z.array(lotSchema),
 })
 export type ItemDetailResponse = z.infer<typeof itemDetailResponseSchema>
@@ -213,6 +215,7 @@ export const homeLowSchema = z.object({
 	unit: z.string(),
 	quantity: z.number().int().min(0),
 	minQuantity: z.number().int().min(1),
+	onList: z.boolean(),
 })
 export type HomeLowDto = z.infer<typeof homeLowSchema>
 
@@ -222,3 +225,54 @@ export const homeResponseSchema = z.object({
 	low: z.array(homeLowSchema),
 })
 export type HomeResponse = z.infer<typeof homeResponseSchema>
+
+export const MAX_SHOPPING_LINES = 100
+
+export const shoppingLineSchema = z.object({ itemId: itemIdSchema, quantity: stockQuantitySchema })
+export type ShoppingLine = z.input<typeof shoppingLineSchema>
+
+export const addToShoppingRequestSchema = z.object({
+	lines: z
+		.array(shoppingLineSchema)
+		.min(1)
+		.max(MAX_SHOPPING_LINES)
+		.refine((lines) => new Set(lines.map((line) => line.itemId)).size === lines.length),
+})
+export type AddToShoppingRequest = z.input<typeof addToShoppingRequestSchema>
+
+export const addToShoppingResponseSchema = z.object({ itemIds: z.array(itemIdSchema) })
+export type AddToShoppingResponse = z.infer<typeof addToShoppingResponseSchema>
+
+export const checkShoppingRequestSchema = z.object({
+	requestId: requestIdSchema,
+	quantity: stockQuantitySchema,
+	expiresOn: localDateSchema.nullable(),
+})
+export type CheckShoppingRequest = z.input<typeof checkShoppingRequestSchema>
+
+export const shoppingEntrySchema = z.object({
+	id: shoppingListEntryIdSchema,
+	itemId: itemIdSchema,
+	name: z.string(),
+	unit: z.string(),
+	quantity: z.number().int().min(1),
+	itemQuantity: z.number().int().min(0),
+	minQuantity: z.number().int().min(1).nullable(),
+	storeId: storeIdSchema.nullable(),
+	state: z.enum(['open', 'bought']),
+	boughtAt: instantSchema.nullable(),
+})
+export type ShoppingEntryDto = z.infer<typeof shoppingEntrySchema>
+
+export const shoppingResponseSchema = z.object({
+	entries: z.array(shoppingEntrySchema),
+	stores: z.array(storeSchema),
+})
+export type ShoppingResponse = z.infer<typeof shoppingResponseSchema>
+
+export const shoppingErrorSchema = z.discriminatedUnion('error', [
+	z.object({ error: z.literal('itemNotFound') }),
+	z.object({ error: z.literal('entryNotFound') }),
+	z.object({ error: z.literal('alreadyBought') }),
+])
+export type ShoppingError = z.infer<typeof shoppingErrorSchema>

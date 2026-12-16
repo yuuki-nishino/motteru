@@ -13,7 +13,9 @@ export async function restockRoute(c: Ctx, scope: HouseholdScope) {
 	const input = restockRequestSchema.safeParse(await readJson(c))
 	if (!input.success) return c.json({ error: 'invalid_request' }, 400)
 	const result = await restock(c.var.db, scope, { ...input.data, source: 'manual' }, c.var.deps.now())
-	return result.kind === 'itemNotFound' ? c.json({ error: 'itemNotFound' }, 404) : c.json({ items: result.items })
+	return result.kind === 'ok' || result.kind === 'duplicate'
+		? c.json({ items: result.items })
+		: c.json({ error: 'itemNotFound' }, 404)
 }
 
 export async function consumeRoute(c: Ctx, scope: HouseholdScope) {
