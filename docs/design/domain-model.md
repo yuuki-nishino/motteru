@@ -353,6 +353,42 @@ type ShoppingListEntry = {
 
 `bought` の項目は、買った日から3日間、取り消し線つきで表示する（仮決め）。レシートの確認画面では、この3日間に `bought` になった項目に「補充済み」の印をつける。
 
+#### 表と制約（PR6）
+
+`shopping_list_entry`：`id`、`household_id`、`item_id`、`quantity`、`added_by`（user）、`added_at`、`state`（`'open' | 'bought'`）、`bought_at`、`event_id`。
+
+| 制約 | 中身 |
+|---|---|
+| 一意 | `(household_id, id)` |
+| 外部キー | `(household_id, item_id)` → `item`、`(household_id, event_id)` → `stock_event`、`added_by` → `user` |
+| `CHECK` | `quantity BETWEEN 1 AND 999`、`state IN ('open', 'bought')`、`(state = 'open') = (bought_at IS NULL)`。`event_id` は `open` なら null |
+| I7 | 部分一意インデックス `shopping_open_item (household_id, item_id) WHERE state = 'open'` |
+| 読み取り | `shopping_household_bought (household_id, bought_at) WHERE state = 'bought'`。3日間の `bought` を範囲で引く。`open` は I7 のインデックスで引く |
+
+`bought` の行は消さずに残す。表示から外れるだけ。もう一度リストに入れると、新しい `open` の行ができる。
+
+#### コマンド（PR6）
+
+| コマンド | 結果 | batch の中身 |
+|---|---|---|
+| `addToShoppingList(lines: { itemId, quantity }[])` | `ok`（`itemIds`）、`itemNotFound` | 先に品目（アーカイブ済みを除く）を1回読み、1つでも世帯になければ何も書かずに `itemNotFound`。行ごとに `INSERT ... ON CONFLICT DO NOTHING`。すでに `open` な項目がある品目は何もしない（I7。個数も変えない） |
+| `removeFromShoppingList(entryId)` | `ok`、`entryNotFound` | `DELETE ... WHERE id = ? AND household_id = ?`。`bought` の行も消せる |
+| `checkShoppingEntry(entryId, quantity, expiresOn, requestId)` | `ok` / `duplicate`（`items`）、`entryNotFound`、`alreadyBought` | `restock` を `source: 'shopping'` と `entryId` つきで呼ぶ。lot の `INSERT ... SELECT` が `shopping_list_entry` を `id = entryId AND state = 'open'` で結ぶので、項目が `open` でなければ lot ができず、行の外部キーで batch ごと戻る。失敗のあと、`requestId` のイベントがあれば `duplicate`、項目が `bought` なら `alreadyBought`（409）、なければ `entryNotFound`（404）。別の `requestId` で2人が同時に押しても、補充は1回だけ |
+| `restock`（変更） | 同じ | lot と行の insert のあとに `UPDATE shopping_list_entry SET state = 'bought', bought_at = ?, event_id = ? WHERE household_id = ? AND item_id = ? AND state = 'open'` を足す。`source` を問わず、補充した品目の `open` な項目は `bought` になる |
+
+#### PR6 のルート
+
+| メソッドとパス | access |
+|---|---|
+| `GET /api/shopping` | household（`caller-scoped`）。200 `{ entries, stores }`。`entries` は `open` の項目と、`bought_at` が今から72時間以内の `bought` の項目（アーカイブ済みの品目を除く）。各行 `{ id, itemId, name, unit, quantity, itemQuantity, minQuantity, storeId, state, boughtAt }`。`itemQuantity` は品目の今の個数。`stores` は世帯の店を `sort_order` 順 |
+| `POST /api/shopping` | household（`denial: () => '/api/shopping'`、`denialBody`）。本文 `{ lines: { itemId, quantity(1〜999) }[] }`、1〜100行、同じ品目の重複は 400。200 `{ itemIds }`。品目がなければ 404 `{ error: 'itemNotFound' }` |
+| `DELETE /api/shopping/:id` | household（`denial: (v) => '/api/shopping/' + v.entryId`）。204。なければ 404 `{ error: 'entryNotFound' }` |
+| `POST /api/shopping/:id/check` | household（`denial: (v) => '/api/shopping/' + v.entryId + '/check'`、`denialBody`）。本文 `{ requestId, quantity(1〜999), expiresOn }`。200 `{ items }`（restock と同じ）。404 `entryNotFound`、409 `alreadyBought` |
+
+`GET /api/home` の `low` の各行と `GET /api/items/:id` に `onList: boolean`（同じ品目の `open` な項目があるか）を足す。I7 のインデックスで1行だけ引く。
+
+リストに入れる個数の初期値は `listQuantity(quantity, minQuantity)` = `minQuantity` があれば `max(1, minQuantity - quantity)`、なければ 1（`src/shared/stock.ts`）。ホームの「リストに追加」、詳細の「買い物リストへ」、在庫一覧の複数選択の「買い物リストへ追加」が使う。
+
 ### AI の利用記録
 
 月300円の上限を確かめるために、AI を呼ぶたびに1行書く。入力の文章やレシート画像は保存しない。

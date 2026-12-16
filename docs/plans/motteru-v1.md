@@ -203,7 +203,7 @@ PR1 で作り、以後の PR が使う。
 
 ## PR6. 買い物リスト
 
-担当：
+担当：メイン（設計・レビュー・検証）、実装と E2E は `pstack:poteto-agent`（sonnet high）。サーバーから画面の順に1人で進める（`shared/api.ts` を共有するため）。データの形は [domain-model.md の買い物リスト](../design/domain-model.md#買い物リスト)
 
 **目的**。買い物リストを店ごとに見られ、チェック → 確認で補充できる。
 
