@@ -78,6 +78,25 @@ test('milk with two expiry dates loses from the nearer lot, and the minus stops 
 	await expect(page.getByRole('button', { name: '牛乳を減らす' })).toBeEnabled()
 })
 
+test('the detail opened right after a slow minus waits for the write and shows the new quantity', async ({ page }) => {
+	await startHousehold(page, 'stock-slow-write')
+	await openInventory(page)
+	await addItem(page, { name: '牛乳', category: '生鮮食品', unit: '本' })
+	for (let i = 1; i <= 5; i++) {
+		await page.getByRole('button', { name: '牛乳を増やす' }).click()
+		await expect(row(page, '牛乳')).toContainText(`${i}本`)
+	}
+
+	await page.route('**/api/stock/consume', async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 800))
+		await route.continue()
+	})
+	await page.getByRole('button', { name: '牛乳を減らす' }).click()
+	await page.getByRole('button', { name: '牛乳の詳細' }).click()
+	await expect(page.getByRole('heading', { name: '牛乳' })).toBeVisible()
+	await expect(page.locator('.big')).toHaveText('4 本')
+})
+
 test('the detail address works on a direct open, with back and forward, and an unknown item returns to the list', async ({ page }) => {
 	await startHousehold(page, 'stock-route')
 	await openInventory(page)

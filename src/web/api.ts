@@ -98,9 +98,25 @@ export async function acceptInvitation(token: string): Promise<AcceptOutcome> {
 	throw new Error(`POST /api/invitations/:token/accept failed: ${res.status}`)
 }
 
-export const fetchHome = () => sendJson('GET', '/api/home', homeResponseSchema)
+const inFlightStockWrites = new Set<Promise<unknown>>()
 
-export const fetchInventory = () => sendJson('GET', '/api/inventory', inventoryResponseSchema)
+function trackStockWrite<T>(write: Promise<T>): Promise<T> {
+	const settled = write.then(
+		() => undefined,
+		() => undefined,
+	)
+	inFlightStockWrites.add(settled)
+	void settled.then(() => inFlightStockWrites.delete(settled))
+	return write
+}
+
+// A read started while a stock write is still on the wire can be answered before the write commits, so it waits for them.
+const afterStockWrites = () => Promise.all([...inFlightStockWrites])
+
+export const fetchHome = () => afterStockWrites().then(() => sendJson('GET', '/api/home', homeResponseSchema))
+
+export const fetchInventory = () =>
+	afterStockWrites().then(() => sendJson('GET', '/api/inventory', inventoryResponseSchema))
 
 export const createItem = (request: ItemRequest) => sendJson('POST', '/api/items', itemSchema, request)
 
@@ -126,7 +142,16 @@ export const deleteStore = (id: string) => sendNoContent('DELETE', `/api/stores/
 
 export type StockOutcome<T> = { kind: 'ok'; value: T } | { kind: 'refused'; error: StockError }
 
-async function sendStock<T>(
+function sendStock<T>(
+	method: string,
+	path: string,
+	schema: { parse: (value: unknown) => T },
+	body: object,
+): Promise<StockOutcome<T>> {
+	return trackStockWrite(sendStockNow(method, path, schema, body))
+}
+
+async function sendStockNow<T>(
 	method: string,
 	path: string,
 	schema: { parse: (value: unknown) => T },
@@ -155,6 +180,7 @@ export const adjustLot = (lotId: string, request: Omit<AdjustLotRequest, 'reques
 	sendStock<ItemDetailResponse>('PATCH', `/api/lots/${lotId}`, itemDetailResponseSchema, request)
 
 export async function fetchItemDetail(id: string): Promise<ItemDetailResponse | null> {
+	await afterStockWrites()
 	const res = await fetch(`/api/items/${id}`)
 	if (res.status === 404) return null
 	if (!res.ok) throw new Error(`GET /api/items/:id failed: ${res.status}`)
