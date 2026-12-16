@@ -9,6 +9,7 @@ import type {
 	ItemId,
 	LocalDate,
 	LotId,
+	ShoppingListEntryId,
 	StockEventId,
 	StoreId,
 	UserId,
@@ -245,6 +246,43 @@ export const stockEventLine = sqliteTable(
 		check(
 			'stock_event_line_reason',
 			sql`(${t.reason} = 'restock' AND ${t.delta} > 0) OR (${t.reason} = 'consume' AND ${t.delta} < 0) OR (${t.reason} = 'adjust' AND ${t.delta} <> 0)`,
+		),
+	],
+)
+
+export const shoppingListEntry = sqliteTable(
+	'shopping_list_entry',
+	{
+		id: text().$type<ShoppingListEntryId>().primaryKey(),
+		householdId: text()
+			.$type<HouseholdId>()
+			.notNull()
+			.references(() => household.id),
+		itemId: text().$type<ItemId>().notNull(),
+		quantity: integer().notNull(),
+		addedBy: text()
+			.$type<UserId>()
+			.notNull()
+			.references(() => user.id),
+		addedAt: text().$type<Instant>().notNull(),
+		state: text().$type<'open' | 'bought'>().notNull(),
+		boughtAt: text().$type<Instant>(),
+		eventId: text().$type<StockEventId>(),
+	},
+	(t) => [
+		unique().on(t.householdId, t.id),
+		foreignKey({ columns: [t.householdId, t.itemId], foreignColumns: [item.householdId, item.id] }),
+		foreignKey({ columns: [t.householdId, t.eventId], foreignColumns: [stockEvent.householdId, stockEvent.id] }),
+		uniqueIndex('shopping_open_item')
+			.on(t.householdId, t.itemId)
+			.where(sql`${t.state} = 'open'`),
+		index('shopping_household_bought')
+			.on(t.householdId, t.boughtAt)
+			.where(sql`${t.state} = 'bought'`),
+		check('shopping_quantity', sql`${t.quantity} BETWEEN 1 AND 999`),
+		check(
+			'shopping_state',
+			sql`(${t.state} = 'open' AND ${t.boughtAt} IS NULL AND ${t.eventId} IS NULL) OR (${t.state} = 'bought' AND ${t.boughtAt} IS NOT NULL)`,
 		),
 	],
 )
