@@ -6,7 +6,8 @@ import {
 	MAX_STOCK_QUANTITY,
 	type StoreDto,
 } from '../../shared/api'
-import { type StockOutcome, adjustLot, consume, fetchHousehold, fetchItemDetail, restock } from '../api'
+import { listQuantity } from '../../shared/stock'
+import { type StockOutcome, addToShopping, adjustLot, consume, fetchHousehold, fetchItemDetail, restock } from '../api'
 import { FAILED_MESSAGE, monthDay, stockErrorMessage } from '../format'
 import { ItemForm } from './ItemForm'
 
@@ -184,8 +185,20 @@ export function ItemDetail({ itemId, go }: Props) {
 		)
 	}
 
-	const { item, quantity, lots } = detail
+	const { item, quantity, lots, onList } = detail
 	const closePanel = () => setPanel({ kind: 'none' })
+
+	async function addToList() {
+		setBusy(true)
+		setNotice(null)
+		try {
+			await addToShopping([{ itemId: item.id, quantity: listQuantity(quantity, item.minQuantity) }])
+		} catch {
+			setNotice(FAILED_MESSAGE)
+		}
+		await loadDetail()
+		setBusy(false)
+	}
 
 	if (panel.kind === 'edit') {
 		return (
@@ -354,6 +367,9 @@ export function ItemDetail({ itemId, go }: Props) {
 						onClick={() => run(() => consume([{ itemId: item.id, all: true }]))}
 					>
 						使い切った
+					</button>
+					<button className="btn pri grow" type="button" disabled={busy || editing || onList} onClick={addToList}>
+						{onList ? '追加済み' : '買い物リストへ'}
 					</button>
 				</div>
 			</main>

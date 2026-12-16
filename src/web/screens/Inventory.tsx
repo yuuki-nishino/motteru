@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type InventoryItemDto, type InventoryResponse, MAX_CONSUME_LINES } from '../../shared/api'
-import { consume, fetchInventory, restock } from '../api'
+import { listQuantity } from '../../shared/stock'
+import { addToShopping, consume, fetchInventory, restock } from '../api'
 import { FAILED_MESSAGE, monthDay, stockErrorMessage } from '../format'
 import { ItemForm, type ItemFormResult } from './ItemForm'
 
@@ -43,6 +44,8 @@ export function Inventory({ go }: Props) {
 	const [notice, setNotice] = useState<string | null>(null)
 	const [select, setSelect] = useState<Select | null>(null)
 	const [zeroing, setZeroing] = useState(false)
+	const [listing, setListing] = useState(false)
+	const [info, setInfo] = useState<string | null>(null)
 
 	const latestLoad = useRef(0)
 	const load = useCallback(() => {
@@ -82,6 +85,7 @@ export function Inventory({ go }: Props) {
 	async function step(item: InventoryItemDto, direction: 'up' | 'down') {
 		setPending((current) => new Set(current).add(item.id))
 		setNotice(null)
+		setInfo(null)
 		setData((current) => current && shiftQuantity(current, item.id, direction === 'up' ? 1 : -1))
 		try {
 			const outcome =
@@ -103,6 +107,7 @@ export function Inventory({ go }: Props) {
 	async function zeroSelected(items: InventoryItemDto[]) {
 		setZeroing(true)
 		setNotice(null)
+		setInfo(null)
 		try {
 			const outcome = await consume(items.map((item) => ({ itemId: item.id, all: true })))
 			if (outcome.kind === 'refused') setNotice(stockErrorMessage(outcome.error))
@@ -113,6 +118,21 @@ export function Inventory({ go }: Props) {
 		await load()
 		setZeroing(false)
 		setSelect((current) => current && { ...current, confirming: false })
+	}
+
+	async function listSelected(items: InventoryItemDto[]) {
+		setListing(true)
+		setNotice(null)
+		setInfo(null)
+		try {
+			await addToShopping(items.map((item) => ({ itemId: item.id, quantity: listQuantity(item.quantity, item.minQuantity) })))
+			setInfo(`${items.length}品目を買い物リストに追加しました。`)
+			setSelect(null)
+		} catch {
+			setNotice(FAILED_MESSAGE)
+		}
+		await load()
+		setListing(false)
 	}
 
 	function toggle(id: string) {
@@ -230,6 +250,11 @@ export function Inventory({ go }: Props) {
 					{notice}
 				</p>
 			)}
+			{info && (
+				<p className="info" role="status">
+					{info}
+				</p>
+			)}
 			{visible.length === 0 ? (
 				<div className="card empty">
 					{data.items.length === 0 ? '品目がありません。「＋ 追加」から登録してください。' : '該当する品目がありません。'}
@@ -339,14 +364,24 @@ export function Inventory({ go }: Props) {
 					) : (
 						<>
 							{tooMany && <p className="error">一度に選べるのは{MAX_CONSUME_LINES}品目までです。</p>}
-							<button
-								className="btn grow"
-								type="button"
-								disabled={chosen.length === 0 || tooMany}
-								onClick={() => setSelect({ ...select, confirming: true })}
-							>
-								数を0にする
-							</button>
+							<div className="actions">
+								<button
+									className="btn grow"
+									type="button"
+									disabled={chosen.length === 0 || tooMany}
+									onClick={() => setSelect({ ...select, confirming: true })}
+								>
+									数を0にする
+								</button>
+								<button
+									className="btn pri grow"
+									type="button"
+									disabled={chosen.length === 0 || tooMany || listing}
+									onClick={() => listSelected(chosen)}
+								>
+									買い物リストへ追加
+								</button>
+							</div>
 						</>
 					)}
 				</div>

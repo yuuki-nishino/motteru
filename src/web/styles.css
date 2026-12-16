@@ -153,3 +153,37 @@ ul.items li + li .itemrow { border-top: 1px solid #EEEDE8; }
 }
 .sec li:first-child .row.home-row { border-top: 0; }
 .row .btn:disabled { opacity: 0.6; }
+.seg { display: flex; background: #ECEBE6; border-radius: 12px; padding: 4px; }
+.seg button {
+	flex: 1; min-height: 40px; border: 0; border-radius: 9px; background: transparent; font: inherit;
+	font-size: 14px; font-weight: 600; color: #5E5D58; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: #fff; color: #1E1E1C; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.row.shop-row { padding: 6px 8px 6px 6px; gap: 8px; min-height: 56px; }
+.chk-btn {
+	width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center;
+	border: 0; background: transparent; padding: 0; cursor: pointer;
+}
+.chk-btn:disabled { cursor: default; opacity: 0.5; }
+span.chk-btn { cursor: default; }
+.shop-row .box { border-radius: 7px; }
+.shop-row .done, .shop-row .cnt.done { color: #6B6A64; text-decoration: line-through; }
+.shop-row .nm .sub { text-decoration: none; }
+.overlay {
+	position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; justify-content: flex-end;
+	background: rgba(30, 30, 28, 0.45);
+}
+.sheet {
+	width: 100%; max-width: 480px; margin: 0 auto; background: #fff; border-radius: 20px 20px 0 0;
+	padding: 12px 16px 32px; display: flex; flex-direction: column; gap: 18px;
+}
+.grab { width: 40px; height: 5px; border-radius: 3px; background: #D6D4CC; align-self: center; }
+.sheet-head { display: flex; flex-direction: column; gap: 4px; }
+.sheet-head h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.lbl { font-size: 13px; font-weight: 700; color: #5E5D58; }
+.stepper { display: flex; align-items: center; gap: 12px; }
+.stepper .sbtn { width: 52px; height: 52px; font-size: 22px; }
+.stepper .val { font-size: 24px; font-weight: 700; min-width: 96px; text-align: center; }
+.field input[type="date"] { min-height: 52px; }
+.pill.listed { background: #DDEBE6; color: #1F6F5C; font-size: 12px; padding: 3px 8px; }
+.info { color: #1F6F5C; font-size: 13px; margin: 0; }

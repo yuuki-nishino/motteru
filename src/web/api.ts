@@ -6,9 +6,12 @@ import {
 	type ItemRequest,
 	type MeResponse,
 	type RestockRequest,
+	type ShoppingError,
+	type ShoppingLine,
 	type StockError,
 	type StockResponse,
 	acceptInvitationErrorSchema,
+	addToShoppingResponseSchema,
 	categorySchema,
 	createInvitationResponseSchema,
 	householdResponseSchema,
@@ -18,6 +21,8 @@ import {
 	itemDetailResponseSchema,
 	itemSchema,
 	meResponseSchema,
+	shoppingErrorSchema,
+	shoppingResponseSchema,
 	stockErrorSchema,
 	stockResponseSchema,
 	storeSchema,
@@ -178,4 +183,31 @@ export async function fetchItemDetail(id: string): Promise<ItemDetailResponse | 
 	if (res.status === 404) return null
 	if (!res.ok) throw new Error(`GET /api/items/:id failed: ${res.status}`)
 	return itemDetailResponseSchema.parse(await res.json())
+}
+
+export const fetchShopping = () => sendJson('GET', '/api/shopping', shoppingResponseSchema)
+
+export const addToShopping = (lines: ShoppingLine[]) =>
+	sendJson('POST', '/api/shopping', addToShoppingResponseSchema, { lines })
+
+export const removeFromShopping = (entryId: string) => sendNoContent('DELETE', `/api/shopping/${entryId}`)
+
+export type ShoppingOutcome = { kind: 'ok'; value: StockResponse } | { kind: 'refused'; error: ShoppingError }
+
+export async function checkShopping(
+	entryId: string,
+	request: { requestId: string; quantity: number; expiresOn: string | null },
+): Promise<ShoppingOutcome> {
+	const path = `/api/shopping/${entryId}/check`
+	const res = await apiFetch(path, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(request),
+	})
+	if (res.ok) return { kind: 'ok', value: stockResponseSchema.parse(await res.json()) }
+	if (res.status === 404 || res.status === 409) {
+		const parsed = shoppingErrorSchema.safeParse(await res.json().catch(() => null))
+		if (parsed.success) return { kind: 'refused', error: parsed.data }
+	}
+	throw new Error(`POST ${path} failed: ${res.status}`)
 }

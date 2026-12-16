@@ -5,6 +5,7 @@ import { Home } from './Home'
 import { Inventory } from './Inventory'
 import { ItemDetail } from './ItemDetail'
 import { Settings } from './Settings'
+import { Shopping } from './Shopping'
 
 const TABS = [
 	{ path: '/', label: 'ホーム' },
@@ -88,7 +89,7 @@ export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 				) : current.path === '/' ? (
 					<Home go={go} />
 				) : (
-					<div className="card empty">まだ何もありません。</div>
+					<Shopping />
 				)}
 			</main>
 			{tabBar}

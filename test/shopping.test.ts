@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
 	type ShoppingEntryDto,
+	type StoreDto,
 	homeResponseSchema,
 	itemDetailResponseSchema,
 	shoppingErrorSchema,
 	shoppingResponseSchema,
 	stockResponseSchema,
 } from '../src/shared/api'
+import { groupByStore } from '../src/shared/shopping'
 import { BOUGHT_VISIBLE_HOURS, listQuantity } from '../src/shared/stock'
 import { harness, resetDb, testEnv, type Harness } from './helpers'
 import { member } from './member'
@@ -48,6 +50,29 @@ describe('listQuantity', () => {
 		expect(listQuantity(9, 3)).toBe(1)
 		expect(listQuantity(0, null)).toBe(1)
 		expect(listQuantity(5, null)).toBe(1)
+	})
+})
+
+describe('groupByStore', () => {
+	const store = (name: string, sortOrder: number) =>
+		({ id: crypto.randomUUID(), name, sortOrder }) as never as StoreDto
+	const entry = (name: string, storeId: string | null) => ({ id: crypto.randomUUID(), name, storeId }) as never as ShoppingEntryDto
+
+	it('groups by store in store order and puts store-less entries last under 店未設定', () => {
+		const a = store('スーパーA', 0)
+		const b = store('ドラッグストアB', 1)
+		const groups = groupByStore([entry('単3電池', null), entry('石けん', b.id), entry('卵', a.id), entry('玉ねぎ', a.id)], [a, b])
+		expect(groups.map((g) => [g.name, g.storeId, g.entries.map((e) => e.name)])).toEqual([
+			['スーパーA', a.id, ['卵', '玉ねぎ']],
+			['ドラッグストアB', b.id, ['石けん']],
+			['店未設定', null, ['単3電池']],
+		])
+	})
+
+	it('leaves out stores without entries and shows only 店未設定 when no store is set', () => {
+		const a = store('スーパーA', 0)
+		expect(groupByStore([entry('電池', null)], [a]).map((g) => g.name)).toEqual(['店未設定'])
+		expect(groupByStore([], [a])).toEqual([])
 	})
 })
 
