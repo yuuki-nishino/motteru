@@ -58,3 +58,38 @@ test('home shows empty states for a new household', async ({ page }) => {
 	await expect(page.getByText('期限が近いものはありません。')).toBeVisible()
 	await expect(page.getByText('残りわずかの必需品はありません。')).toBeVisible()
 })
+
+test('a long unbroken item name wraps inside its row and stays clear of the pill and the button', async ({ page }) => {
+	await startHousehold(page, 'home-long')
+	const inventory = await (await page.request.get('/api/inventory')).json()
+	const created = await page.request.post('/api/items', {
+		data: { name: 'A'.repeat(55), unit: '個', categoryId: inventory.categories[0].id, usualStoreId: null, minQuantity: 99 },
+	})
+	expect(created.status()).toBe(201)
+	const { id } = await created.json()
+	const restock = await page.request.post('/api/stock/restock', {
+		data: { requestId: crypto.randomUUID(), itemId: id, quantity: 1, expiresOn: tokyoTomorrow() },
+	})
+	expect(restock.ok()).toBe(true)
+
+	await page.goto('/')
+	await expect(page.locator('ul.expiring li')).toHaveCount(1)
+	await expect(page.locator('ul.lows li')).toHaveCount(1)
+	const rows = await page.evaluate(() =>
+		[...document.querySelectorAll('ul.expiring li, ul.lows li')].map((li) => {
+			const name = li.querySelector('.nm')!
+			const trailing = li.querySelector('.pill, button.btn')!
+			return {
+				scrollWidth: name.scrollWidth,
+				clientWidth: name.clientWidth,
+				nameRight: name.getBoundingClientRect().right,
+				trailingLeft: trailing.getBoundingClientRect().left,
+			}
+		}),
+	)
+	expect(rows).toHaveLength(2)
+	for (const measured of rows) {
+		expect(measured.scrollWidth).toBeLessThanOrEqual(measured.clientWidth)
+		expect(measured.nameRight).toBeLessThanOrEqual(measured.trailingLeft)
+	}
+})

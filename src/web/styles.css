@@ -80,7 +80,7 @@ ul.items { list-style: none; margin: 0; }
 	cursor: pointer; padding: 8px 14px; min-height: 58px;
 }
 ul.items li + li .itemrow { border-top: 1px solid #EEEDE8; }
-.nm { min-width: 0; }
+.nm { min-width: 0; overflow-wrap: anywhere; }
 .item-name { overflow-wrap: anywhere; }
 .sub.tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .pill { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #FDEBD8; color: #8A3D00; font-weight: 700; white-space: nowrap; }
