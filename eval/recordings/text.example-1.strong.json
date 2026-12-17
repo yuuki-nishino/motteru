@@ -1,0 +1,6 @@
+{
+	"text": "{\"operations\": [{\"kind\": \"restock\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-milk\"}, \"quantity\": 2, \"expiresOn\": \"2026-12-24\"}, {\"kind\": \"restock\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-egg\"}, \"quantity\": 1, \"expiresOn\": \"2026-12-31\"}, {\"kind\": \"restock\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-yogurt\"}, \"quantity\": 1, \"expiresOn\": \"2026-12-27\"}, {\"kind\": \"consume\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-soy\"}, \"amount\": {\"all\": true}}, {\"kind\": \"addToList\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-detergent\"}, \"quantity\": null}]}",
+	"inputTokens": 1180,
+	"outputTokens": 230,
+	"ms": 2100
+}

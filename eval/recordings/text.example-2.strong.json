@@ -1,0 +1,6 @@
+{
+	"text": "{\"operations\": [{\"kind\": \"restock\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-natto\"}, \"quantity\": 3, \"expiresOn\": \"2026-12-27\"}]}",
+	"inputTokens": 1100,
+	"outputTokens": 80,
+	"ms": 1400
+}

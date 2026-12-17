@@ -1,5 +1,5 @@
 {
-	"text": "{\"operations\": [{\"kind\": \"addToList\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-shampoo\"}, \"quantity\": null}]}",
+	"text": "{\"operations\": [{\"kind\": \"addToList\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-tissue\"}, \"quantity\": null}]}",
 	"inputTokens": 1100,
 	"outputTokens": 60,
 	"ms": 790

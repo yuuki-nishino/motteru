@@ -139,13 +139,14 @@ const recordingSchema = z.object({
 	ms: z.number().min(0),
 })
 
-const replay: Provider = async (_model, request) => {
-	const file = path.join(recordingsDir, `${request.caseId}.json`)
+const replay: Provider = async (model, request) => {
+	const name = `${request.caseId}${model.recordingSuffix ?? ''}.json`
+	const file = path.join(recordingsDir, name)
 	let raw: string
 	try {
 		raw = await readFile(file, 'utf8')
 	} catch {
-		throw new Error(`recording がない: eval/recordings/${request.caseId}.json`)
+		throw new Error(`recording がない: eval/recordings/${name}`)
 	}
 	return recordingSchema.parse(JSON.parse(raw))
 }

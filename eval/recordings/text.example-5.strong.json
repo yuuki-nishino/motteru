@@ -1,0 +1,6 @@
+{
+	"text": "{\"operations\": [{\"kind\": \"restock\", \"item\": {\"kind\": \"new\", \"name\": \"ブロッコリー\", \"categoryName\": \"生鮮食品\"}, \"quantity\": 2, \"expiresOn\": \"2026-12-22\"}]}",
+	"inputTokens": 1100,
+	"outputTokens": 90,
+	"ms": 1450
+}

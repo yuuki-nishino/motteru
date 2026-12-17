@@ -1,0 +1,6 @@
+{
+	"text": "{\"operations\": [{\"kind\": \"addToList\", \"item\": {\"kind\": \"new\", \"name\": \"ティッシュ\", \"categoryName\": \"日用品\"}, \"quantity\": null}]}",
+	"inputTokens": 1100,
+	"outputTokens": 70,
+	"ms": 1350
+}
