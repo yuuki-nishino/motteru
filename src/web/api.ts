@@ -27,6 +27,13 @@ import {
 	stockResponseSchema,
 	storeSchema,
 } from '../shared/api'
+import {
+	type AiUsageResponse,
+	type ApplyProposalRequest,
+	type ProposalResponse,
+	aiUsageResponseSchema,
+	proposalResponseSchema,
+} from '../shared/proposalApi'
 
 const inFlightWrites = new Set<Promise<unknown>>()
 
@@ -214,3 +221,36 @@ export async function checkShopping(
 	}
 	throw new Error(`POST ${path} failed: ${res.status}`)
 }
+
+export type ProposalOutcome = { kind: 'ok'; proposal: ProposalResponse } | { kind: 'unparseable' }
+
+// Not tracked as an in-flight write: it changes no stock, and the AI call can take seconds,
+// which would hold every read behind it.
+export async function createTextProposal(text: string, signal: AbortSignal): Promise<ProposalOutcome> {
+	const res = await fetch('/api/proposals/text', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ text }),
+		signal,
+	})
+	if (res.ok) return { kind: 'ok', proposal: proposalResponseSchema.parse(await res.json()) }
+	if (res.status === 422) return { kind: 'unparseable' }
+	throw new Error(`POST /api/proposals/text failed: ${res.status}`)
+}
+
+export async function applyProposal(request: ApplyProposalRequest): Promise<StockOutcome<StockResponse>> {
+	const path = '/api/proposals/apply'
+	const res = await apiFetch(path, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(request),
+	})
+	if (res.ok) return { kind: 'ok', value: stockResponseSchema.parse(await res.json()) }
+	if (res.status === 404 || res.status === 409) {
+		const parsed = stockErrorSchema.safeParse(await res.json().catch(() => null))
+		if (parsed.success) return { kind: 'refused', error: parsed.data }
+	}
+	throw new Error(`POST ${path} failed: ${res.status}`)
+}
+
+export const fetchAiUsage = (): Promise<AiUsageResponse> => sendJson('GET', '/api/ai-usage', aiUsageResponseSchema)
