@@ -1,9 +1,11 @@
-import { aiUsageResponseSchema, textProposalRequestSchema } from '../../shared/proposalApi'
+import { stockResponseSchema } from '../../shared/api'
+import { aiUsageResponseSchema, applyProposalRequestSchema, textProposalRequestSchema } from '../../shared/proposalApi'
 import { toInstant } from '../../shared/ids'
 import { todayInTokyo } from '../../shared/stock'
 import type { AiClient } from '../ai/model'
 import { proposeText } from '../ai/proposeText'
 import type { HouseholdScope } from '../auth/scope'
+import { applyProposal } from '../commands/applyProposal'
 import { usageSince } from '../db/repo/proposals'
 import type { Ctx } from './route'
 import { hasTestSecret } from './testSecret'
@@ -44,4 +46,21 @@ const startOfMonthInTokyo = (now: Date) => toInstant(new Date(`${todayInTokyo(no
 export async function aiUsageRoute(c: Ctx, scope: HouseholdScope) {
 	const usage = await usageSince(c.var.db, scope, startOfMonthInTokyo(c.var.deps.now()))
 	return c.json(aiUsageResponseSchema.parse(usage))
+}
+
+export async function applyProposalRoute(c: Ctx, scope: HouseholdScope) {
+	const input = applyProposalRequestSchema.safeParse(await c.req.json().catch(() => null))
+	if (!input.success) return c.json({ error: 'invalid_request' }, 400)
+	const result = await applyProposal(c.var.db, scope, input.data, c.var.deps.now())
+	switch (result.kind) {
+		case 'ok':
+		case 'duplicate':
+			return c.json(stockResponseSchema.parse({ items: result.items }))
+		case 'itemNotFound':
+			return c.json({ error: 'itemNotFound' }, 404)
+		case 'insufficient_stock':
+			return c.json({ error: 'insufficient_stock', itemId: result.itemId, available: result.available }, 409)
+		case 'conflict':
+			return c.json({ error: 'conflict' }, 409)
+	}
 }
