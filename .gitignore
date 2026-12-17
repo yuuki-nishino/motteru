@@ -7,7 +7,12 @@ dist
 playwright-report
 test-results
 *.tsbuildinfo
-eval/data/receipts/*.jpg
-eval/data/receipts/*.jpeg
-eval/data/receipts/*.png
-eval/data/receipts/*.heic
+# 評価の本物のデータは公開リポジトリに置かない。コミットするのは example だけ
+eval/data/items.json
+eval/data/expiry.jsonl
+eval/data/text/*
+!eval/data/text/example*
+eval/data/receipts/*
+!eval/data/receipts/example*
+eval/reports/*
+!eval/reports/example-*

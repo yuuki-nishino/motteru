@@ -80,6 +80,18 @@ export async function loadDataset(options: { useExample: boolean }): Promise<Dat
 	const expiryFile = !options.useExample && (await exists(ownExpiry)) ? ownExpiry : path.join(dataDir, 'expiry.example.jsonl')
 	const expiry = await readJsonl(expiryFile, expiryCaseSchema)
 
+	const known = new Set(master.map((item) => item.id))
+	const unknown = [
+		...text.flatMap((c) => c.expected.operations.map((op) => [c.id, op.item] as const)),
+		...receipts.flatMap((c) => c.expected.map((line) => [`receipt ${c.name}`, line.item] as const)),
+	].filter(([, ref]) => ref.kind === 'existing' && !known.has(ref.itemId))
+	if (unknown.length > 0) {
+		const cases = [...new Set(unknown.map(([id]) => id))].join(', ')
+		throw new Error(
+			`期待値が ${path.relative(dataDir, masterFile)} にない品目 ID を指している: ${cases}。品目マスタと文例を合わせるか、example だけで流すなら --example を付ける`,
+		)
+	}
+
 	return { master, masterFile: path.relative(dataDir, masterFile), text, receipts, expiry, usingExample: isExample(masterFile) }
 }
 

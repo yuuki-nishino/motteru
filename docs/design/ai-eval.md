@@ -30,6 +30,10 @@ eval/
   reports/               <日付>.md。example-replay.md は replay で流した例
 ```
 
+リポジトリは公開なので、本物のデータ（`items.json`、`expiry.jsonl`、`text/` と `receipts/` の example 以外、`reports/` の example 以外）は `.gitignore` に入れてある。レポートは失敗したケースの文を載せるので、これも公開しない。コミットするのは example だけ。
+
+読み込むときに、文例とレシートの期待値が指す既存の品目 ID がすべて品目マスタにあるかを確かめ、なければ止める。自分の `items.json` と example の文例が混ざったときや、品目マスタから消した品目を文例が指しているときに気づくため。
+
 ## データの形
 
 品目マスタ `items.json`：
@@ -111,7 +115,7 @@ AI の応答は、まず JSON を取り出して（前置きやコードブロ�
 ## 流し方
 
 ```sh
-npm run eval -- --models replay            # 例のデータと recordings で、API なしで通す
+npm run eval -- --models replay --example          # 例のデータと recordings で、API なしで通す
 npm run eval -- --models claude-haiku-5-5,gpt-6-luna --runs 2 --suite text,expiry
 npm run eval                               # API キーのあるモデルすべて
 ```
@@ -148,7 +152,7 @@ API キーは環境変数で渡す。キーのないモデルはスキップし�
 ### 例のレポートを作り直す
 
 ```sh
-npm run eval -- --models replay
+npm run eval -- --models replay --example
 mv eval/reports/<今日の日付>.md eval/reports/example-replay.md
 ```
 
