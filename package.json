@@ -12,7 +12,8 @@
     "e2e": "playwright test",
     "probe": "tsx scripts/probe.ts",
     "eval": "tsx eval/run.ts",
-    "check-ledger": "tsx scripts/check-ledger.ts"
+    "check-ledger": "tsx scripts/check-ledger.ts",
+    "cold-cpu": "tsx scripts/cold-cpu.ts"
   },
   "dependencies": {
     "arctic": "^3.7.0",

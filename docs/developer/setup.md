@@ -147,6 +147,16 @@ BASE_URL=https://motteru.24no-yuuki.workers.dev PROBE_COOKIE='motteru_session=<�
 npx wrangler tail --config wrangler.jsonc --env staging --format json
 ```
 
+## cold-cpu
+
+新しい isolate の最初のリクエストの CPU 時間を、ステージングで測る（[ADR 0009](../adr/0009-warm-everyday-routes.md)）。同じビルドを `wrangler deploy` し直して isolate を入れ替え、主なルートを cold、warm の順に2回ずつ呼んで、`wrangler tail` の `cpuTime` を読む。1ラウンドに約1.5分かかる。デプロイするので、ステージングのビルドを先に作る（本番のビルドだと止まる）。
+
+```sh
+CLOUDFLARE_ENV=staging npm run build
+set -a; . ./.dev.vars.staging; set +a
+npm run cold-cpu -- --label after --rounds 8 --out report.json
+```
+
 ## check-ledger
 
 品目ごとに、増減イベントの `sum(delta)` とロットの `sum(remaining)` を比べる。ずれた品目を列挙して、1件でもあれば exit 1。内部で `wrangler d1 execute` を呼ぶ。

@@ -7,10 +7,8 @@ import {
 	type ItemId,
 	type LocalDate,
 	type LotId,
-	newItemId,
-	newLotId,
-	newShoppingListEntryId,
-	newStockEventId,
+	type IdFactory,
+	realIds,
 	toInstant,
 } from '../../shared/ids'
 import type { applyProposalRequestSchema } from '../../shared/proposalApi'
@@ -81,7 +79,7 @@ export function planApply(
 	snapshot: Snapshot,
 	today: LocalDate,
 	at: Instant,
-	makeId: { item: () => ItemId; lot: () => LotId } = { item: newItemId, lot: newLotId },
+	makeId: Pick<IdFactory, 'item' | 'lot'> = realIds,
 ): Plan | PlanFailure {
 	const state = new Map<ItemId, { minQuantity: number | null; lots: LotState[] }>(
 		[...snapshot.items].map(([id, { minQuantity, lots }]) => [id, { minQuantity, lots: [...lots] }]),
@@ -254,16 +252,17 @@ export async function applyProposal(
 	scope: HouseholdScope,
 	input: ApplyInput,
 	now: Date,
+	ids: IdFactory = realIds,
 ): Promise<ApplyResult> {
 	const at = toInstant(now)
 	const today = todayInTokyo(now)
 	for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
 		const { snapshot, applied } = await readSnapshot(db, scope, input)
 		if (applied) return replay(db, scope, input)
-		const plan = planApply(input, snapshot, today, at)
+		const plan = planApply(input, snapshot, today, at, ids)
 		if ('kind' in plan) return plan
 
-		const eventId = newStockEventId()
+		const eventId = ids.stockEvent()
 		const restockedItemIds = [...new Set(plan.restocks.map((r) => r.itemId))]
 		const statements: Statements = [
 			db.insert(stockEvent).values({
@@ -347,7 +346,7 @@ export async function applyProposal(
 				db
 					.insert(shoppingListEntry)
 					.values({
-						id: newShoppingListEntryId(),
+						id: ids.shoppingEntry(),
 						householdId: scope.householdId,
 						itemId: add.itemId,
 						quantity: add.quantity,

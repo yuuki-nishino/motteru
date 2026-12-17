@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, isNull, sql } from 'drizzle-orm'
 import type { ProposalItemDto } from '../../../shared/proposalApi'
-import { type HouseholdId, type Instant, type ItemId, newAiUsageId, toInstant } from '../../../shared/ids'
+import { type AiUsageId, type HouseholdId, type Instant, type ItemId, newAiUsageId, toInstant } from '../../../shared/ids'
 import { inIds } from '../../commands/stockSupport'
 import type { HouseholdScope } from '../../auth/scope'
 import type { Db } from '../client'
@@ -37,8 +37,8 @@ export const loadProposalItems = (db: Db, scope: HouseholdScope, ids: readonly I
 
 export type AiUsageRow = { kind: 'text' | 'receipt' | 'transcribe' | 'expiry'; model: string; inputTokens: number; outputTokens: number; costMicroYen: number }
 
-export async function recordAiUsage(db: Db, householdId: HouseholdId, row: AiUsageRow, now: Date): Promise<void> {
-	await db.insert(aiUsage).values({ id: newAiUsageId(), householdId, ...row, createdAt: toInstant(now) })
+export async function recordAiUsage(db: Db, householdId: HouseholdId, row: AiUsageRow, now: Date, id: AiUsageId = newAiUsageId()): Promise<void> {
+	await db.insert(aiUsage).values({ id, householdId, ...row, createdAt: toInstant(now) })
 }
 
 export async function usageSince(db: Db, scope: HouseholdScope, since: Instant) {
