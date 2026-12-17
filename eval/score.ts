@@ -24,24 +24,42 @@ export const RECEIPT_CALLS_PER_MONTH = RECEIPTS_PER_WEEK * WEEKS_PER_MONTH
 
 export type Outcome<T> = { kind: 'ok'; value: T } | { kind: 'unparseable'; reason: string }
 
-const extractJson = (raw: string): string | null => {
-	const start = raw.indexOf('{')
-	const end = raw.lastIndexOf('}')
-	return start === -1 || end < start ? null : raw.slice(start, end + 1)
+// 各 `{` を始点にして、対応する `}` までの区間を順に返す。JSON の文字列の中の波括弧は数えない。
+function* objectSpans(raw: string): Generator<string> {
+	for (let start = raw.indexOf('{'); start !== -1; start = raw.indexOf('{', start + 1)) {
+		let depth = 0
+		let inString = false
+		for (let i = start; i < raw.length; i += 1) {
+			const ch = raw[i]
+			if (inString) {
+				if (ch === '\\') i += 1
+				else if (ch === '"') inString = false
+			} else if (ch === '"') inString = true
+			else if (ch === '{') depth += 1
+			else if (ch === '}') {
+				depth -= 1
+				if (depth === 0) {
+					yield raw.slice(start, i + 1)
+					break
+				}
+			}
+		}
+	}
 }
 
+// 前後に文章があっても、スキーマに合う最初のオブジェクトを取る。
 export function parseOutcome<T>(raw: string, schema: z.ZodType<T>): Outcome<T> {
-	const json = extractJson(raw)
-	if (json === null) return { kind: 'unparseable', reason: 'JSON のオブジェクトがない' }
-	let data: unknown
-	try {
-		data = JSON.parse(json)
-	} catch {
-		return { kind: 'unparseable', reason: 'JSON として読めない' }
+	for (const span of objectSpans(raw)) {
+		let data: unknown
+		try {
+			data = JSON.parse(span)
+		} catch {
+			continue
+		}
+		const result = schema.safeParse(data)
+		if (result.success) return { kind: 'ok', value: result.data }
 	}
-	const result = schema.safeParse(data)
-	if (!result.success) return { kind: 'unparseable', reason: '案のスキーマに合わない' }
-	return { kind: 'ok', value: result.data }
+	return { kind: 'unparseable', reason: '案のスキーマに合う JSON のオブジェクトがない' }
 }
 
 const ratio = (numerator: number, denominator: number): number | null =>

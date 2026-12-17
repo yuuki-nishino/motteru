@@ -5,6 +5,7 @@ import {
 	monthlyCostUsd,
 	nameAccuracy,
 	operationAccuracy,
+	parseOutcome,
 	percentile95,
 	receiptPrecision,
 	receiptRecall,
@@ -311,5 +312,32 @@ describe('proposal schema', () => {
 	it('rejects a receipt line without a quantity', () => {
 		expect(receiptProposalSchema.safeParse({ lines: [{ receiptName: '牛乳', item: milkRef }] }).success).toBe(false)
 		expect(receiptProposalSchema.safeParse({ lines: [{ receiptName: '牛乳', item: milkRef, quantity: 1 }] }).success).toBe(true)
+	})
+})
+
+describe('parseOutcome', () => {
+	const json = respond(perfect)
+	const parse = (raw: string) => parseOutcome(raw, textProposalSchema).kind
+
+	it.each([
+		['bare JSON', json],
+		['a fenced code block', `\`\`\`json\n${json}\n\`\`\``],
+		['prose with braces before the object', `Here is the {proposal}:\n${json}`],
+		['prose with braces after the object', `${json}\n(補足: {all:true} で表した)`],
+		['braces inside a JSON string', respond([{ kind: 'addToList', item: { kind: 'new', name: 'a}b{', categoryName: '' }, quantity: null }])],
+		['a brace in a string with an escaped quote', respond([{ kind: 'addToList', item: { kind: 'new', name: 'a"}b', categoryName: '' }, quantity: null }])],
+		['a leading object that is not the proposal', `{"note": "x"}\n${json}`],
+	])('finds the proposal in %s', (_label, raw) => {
+		expect(parse(raw)).toBe('ok')
+	})
+
+	it.each([
+		['prose only', 'すみません、できません'],
+		['prose with braces only', '{proposal} は作れない {all:true}'],
+		['an object that does not match the schema', '{"operations": "none"}'],
+		['an unclosed object', json.slice(0, -1)],
+		['an empty answer', ''],
+	])('stays unparseable for %s', (_label, raw) => {
+		expect(parse(raw)).toBe('unparseable')
 	})
 })
