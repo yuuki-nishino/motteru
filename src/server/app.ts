@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { AppEnv, Deps } from './app-env'
+import { openaiClient } from './ai/openai'
 import { googleOidc } from './auth/oidc'
 import { createDb } from './db/client'
 import { meterD1 } from './db/meter'
@@ -7,7 +8,7 @@ import type { Env } from './env'
 import { buildRoutes } from './routes'
 import { type RouteDef, guard } from './routes/route'
 
-export const defaultDeps: Deps = { oidc: googleOidc, now: () => new Date() }
+export const defaultDeps: Deps = { oidc: googleOidc, ai: (env) => openaiClient(env.OPENAI_API_KEY), now: () => new Date() }
 
 export function createApp(env: Env, deps: Deps = defaultDeps, table: readonly RouteDef[] = buildRoutes(env)) {
 	const app = new Hono<AppEnv>()

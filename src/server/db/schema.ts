@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type {
+	AiUsageId,
 	CategoryId,
 	HouseholdId,
 	IdentityId,
@@ -284,5 +285,27 @@ export const shoppingListEntry = sqliteTable(
 			'shopping_state',
 			sql`(${t.state} = 'open' AND ${t.boughtAt} IS NULL AND ${t.eventId} IS NULL) OR (${t.state} = 'bought' AND ${t.boughtAt} IS NOT NULL)`,
 		),
+	],
+)
+
+export const aiUsage = sqliteTable(
+	'ai_usage',
+	{
+		id: text().$type<AiUsageId>().primaryKey(),
+		householdId: text()
+			.$type<HouseholdId>()
+			.notNull()
+			.references(() => household.id),
+		kind: text().$type<'text' | 'receipt' | 'transcribe'>().notNull(),
+		model: text().notNull(),
+		inputTokens: integer().notNull(),
+		outputTokens: integer().notNull(),
+		costMicroYen: integer().notNull(),
+		createdAt: text().$type<Instant>().notNull(),
+	},
+	(t) => [
+		index('ai_usage_household_created').on(t.householdId, t.createdAt),
+		check('ai_usage_kind', sql`${t.kind} IN ('text', 'receipt', 'transcribe')`),
+		check('ai_usage_counts', sql`${t.inputTokens} >= 0 AND ${t.outputTokens} >= 0 AND ${t.costMicroYen} >= 0`),
 	],
 )

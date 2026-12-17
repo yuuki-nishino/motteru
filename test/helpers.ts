@@ -1,4 +1,5 @@
 import { env as workerEnv } from 'cloudflare:workers'
+import type { AiCall, AiClient, AiReply } from '../src/server/ai/model'
 import type { GoogleClaims, GoogleOidc } from '../src/server/auth/oidc'
 import { createApp, defaultDeps } from '../src/server/app'
 import type { Deps } from '../src/server/app-env'
@@ -13,7 +14,7 @@ export const testEnv = (overrides: Partial<Env> = {}): Env => ({
 })
 
 export async function resetDb() {
-	for (const table of ['shopping_list_entry', 'stock_event_line', 'stock_event', 'lot', 'item', 'store', 'invitation', 'session', 'category', 'membership', 'household', 'identity', 'user']) {
+	for (const table of ['ai_usage', 'shopping_list_entry', 'stock_event_line', 'stock_event', 'lot', 'item', 'store', 'invitation', 'session', 'category', 'membership', 'household', 'identity', 'user']) {
 		await workerEnv.DB.prepare(`DELETE FROM ${table}`).run()
 	}
 }
@@ -31,14 +32,28 @@ export function fakeOidc(claims: () => GoogleClaims): GoogleOidc {
 	}
 }
 
+export const emptyProposal = '{"operations":[]}'
+
+export type FakeAi = AiClient & { calls: AiCall[] }
+
+export function fakeAi(reply: string | ((call: AiCall) => string) = emptyProposal, tokens = { inputTokens: 1000, outputTokens: 100 }): FakeAi {
+	const calls: AiCall[] = []
+	const client = async (call: AiCall): Promise<AiReply> => {
+		calls.push(call)
+		return { text: typeof reply === 'string' ? reply : reply(call), ...tokens, model: 'gpt-6-luna' }
+	}
+	return Object.assign(client, { calls })
+}
+
 export type Harness = ReturnType<typeof harness>
 
 export function harness(
-	options: { env?: Partial<Env>; table?: readonly RouteDef[]; claims?: GoogleClaims; now?: () => Date } = {},
+	options: { env?: Partial<Env>; table?: readonly RouteDef[]; claims?: GoogleClaims; now?: () => Date; ai?: AiClient } = {},
 ) {
 	const env = testEnv(options.env)
 	let claims: GoogleClaims = options.claims ?? { sub: 'sub-1', email: 'a@example.com', name: 'Alice' }
-	const deps: Deps = { ...defaultDeps, oidc: () => fakeOidc(() => claims), now: options.now ?? defaultDeps.now }
+	const ai = options.ai ?? fakeAi()
+	const deps: Deps = { ...defaultDeps, oidc: () => fakeOidc(() => claims), ai: () => ai, now: options.now ?? defaultDeps.now }
 	const app = createApp(env, deps, options.table)
 	const request = (path: string, init?: RequestInit) => app.request(`http://localhost${path}`, init, env)
 
