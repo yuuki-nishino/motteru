@@ -6,6 +6,7 @@ import {
 	createStore,
 	deleteCategory,
 	deleteStore,
+	fetchAiUsage,
 	fetchHousehold,
 	logout,
 	renameCategory,
@@ -13,6 +14,8 @@ import {
 	renameStore,
 	revokeInvitation,
 } from '../api'
+import type { AiUsageResponse } from '../../shared/proposalApi'
+import { formatYen } from '../format'
 import { NameList } from './NameList'
 
 type Props = {
@@ -29,6 +32,7 @@ const formatDate = (instant: string) =>
 
 export function Settings({ user, household, onRenamed, onLoggedOut }: Props) {
 	const [data, setData] = useState<HouseholdResponse | null>(null)
+	const [usage, setUsage] = useState<AiUsageResponse | 'failed' | null>(null)
 	const [name, setName] = useState(household.name)
 	const [link, setLink] = useState<{ id: string; url: string } | null>(null)
 	const [copied, setCopied] = useState(false)
@@ -40,6 +44,10 @@ export function Settings({ user, household, onRenamed, onLoggedOut }: Props) {
 	useEffect(() => {
 		reload().catch(() => setError('読み込めませんでした。時間をおいて開き直してください。'))
 	}, [reload])
+
+	useEffect(() => {
+		fetchAiUsage().then(setUsage, () => setUsage('failed'))
+	}, [])
 
 	async function run(action: () => Promise<void>, failure: string): Promise<boolean> {
 		setBusy(true)
@@ -207,6 +215,18 @@ export function Settings({ user, household, onRenamed, onLoggedOut }: Props) {
 					/>
 				</>
 			)}
+
+			<section className="sec">
+				<h2>今月の AI の費用</h2>
+				<div className="card list" aria-busy={usage === null}>
+					<div className="row">
+						<span className="nm">
+							{usage === 'failed' ? '読み込めませんでした。' : usage ? formatYen(usage.costMicroYen) : '　'}
+							{usage && usage !== 'failed' && <span className="sub">{usage.calls}回 呼び出し</span>}
+						</span>
+					</div>
+				</div>
+			</section>
 
 			<div className="card list">
 				<div className="row">

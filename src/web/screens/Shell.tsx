@@ -4,6 +4,7 @@ import { itemIdSchema } from '../../shared/ids'
 import { Home } from './Home'
 import { Inventory } from './Inventory'
 import { ItemDetail } from './ItemDetail'
+import { ProposalFlow } from './ProposalFlow'
 import { Settings } from './Settings'
 import { Shopping } from './Shopping'
 
@@ -33,6 +34,8 @@ type Props = {
 
 export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 	const [path, setPath] = useState(location.pathname)
+	const [inputOpen, setInputOpen] = useState(false)
+	const [refresh, setRefresh] = useState(0)
 
 	useEffect(() => {
 		const onPop = () => setPath(location.pathname)
@@ -66,11 +69,30 @@ export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 		</nav>
 	)
 
+	const addButton = (
+		<div className="fab-slot">
+			<button className="fab" type="button" aria-label="入力を開く" onClick={() => setInputOpen(true)}>
+				＋
+			</button>
+		</div>
+	)
+	const flow = inputOpen && (
+		<ProposalFlow
+			onClose={() => setInputOpen(false)}
+			onApplied={() => {
+				setInputOpen(false)
+				setRefresh((n) => n + 1)
+			}}
+		/>
+	)
+
 	if (detailId) {
 		return (
 			<div className="screen">
-				<ItemDetail key={detailId} itemId={detailId} go={go} />
+				<ItemDetail key={`${detailId}:${refresh}`} itemId={detailId} go={go} />
+				{addButton}
 				{tabBar}
+				{flow}
 			</div>
 		)
 	}
@@ -81,18 +103,20 @@ export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 				<h1>{current.path === '/' ? household.name : current.label}</h1>
 				{current.path === '/' && <span className="sub">{today()}</span>}
 			</header>
-			<main className="body">
+			<main className="body" key={refresh}>
 				{current.path === '/settings' ? (
 					<Settings user={user} household={household} onRenamed={onRenamed} onLoggedOut={onLoggedOut} />
 				) : current.path === '/inventory' ? (
 					<Inventory go={go} />
 				) : current.path === '/' ? (
-					<Home go={go} />
+					<Home go={go} onOpenInput={() => setInputOpen(true)} />
 				) : (
 					<Shopping householdId={household.id} />
 				)}
 			</main>
+			{addButton}
 			{tabBar}
+			{flow}
 		</div>
 	)
 }

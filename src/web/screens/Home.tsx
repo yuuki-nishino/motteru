@@ -4,7 +4,7 @@ import { listQuantity } from '../../shared/stock'
 import { addToShopping, fetchHome } from '../api'
 import { FAILED_MESSAGE } from '../format'
 
-type Props = { go: (to: string) => void }
+type Props = { go: (to: string) => void; onOpenInput: () => void }
 
 const pillText = (daysLeft: number) =>
 	daysLeft < 0 ? '期限切れ' : daysLeft === 0 ? '今日まで' : daysLeft === 1 ? '明日まで' : `あと${daysLeft}日`
@@ -14,7 +14,7 @@ const quantityText = (row: HomeExpiringDto) =>
 		? `${row.itemQuantity}${row.unit}のうち${row.remaining}${row.unit}`
 		: `${row.remaining}${row.unit}`
 
-export function Home({ go }: Props) {
+export function Home({ go, onOpenInput }: Props) {
 	const [data, setData] = useState<HomeResponse | null>(null)
 	const [failed, setFailed] = useState(false)
 	const [adding, setAdding] = useState<ReadonlySet<string>>(new Set())
@@ -68,14 +68,9 @@ export function Home({ go }: Props) {
 
 	return (
 		<>
-			<input
-				className="ask"
-				type="text"
-				disabled
-				aria-disabled="true"
-				aria-label="入力欄"
-				placeholder="「牛乳2本買った」のように書く・レシートを撮る"
-			/>
+			<button className="ask" type="button" onClick={onOpenInput}>
+				「牛乳2本買った」のように書く
+			</button>
 
 			<section className="sec">
 				<h2>
