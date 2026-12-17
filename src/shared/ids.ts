@@ -44,4 +44,21 @@ export const newLotId = (): LotId => crypto.randomUUID() as LotId
 export const newStockEventId = (): StockEventId => crypto.randomUUID() as StockEventId
 export const newShoppingListEntryId = (): ShoppingListEntryId => crypto.randomUUID() as ShoppingListEntryId
 
+// ID を作る口。起動時のウォームアップは、グローバルスコープで乱数を使えないので、決まった ID を返す口を渡す。
+export type IdFactory = {
+	aiUsage: () => AiUsageId
+	item: () => ItemId
+	lot: () => LotId
+	shoppingEntry: () => ShoppingListEntryId
+	stockEvent: () => StockEventId
+}
+
+export const realIds: IdFactory = {
+	aiUsage: newAiUsageId,
+	item: newItemId,
+	lot: newLotId,
+	shoppingEntry: newShoppingListEntryId,
+	stockEvent: newStockEventId,
+}
+
 export const toInstant = (date: Date): Instant => date.toISOString() as Instant

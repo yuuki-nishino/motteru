@@ -1,5 +1,5 @@
 import type { ProposalResponse } from '../../shared/proposalApi'
-import type { ItemId } from '../../shared/ids'
+import { type IdFactory, type ItemId, realIds } from '../../shared/ids'
 import { parseProposal } from '../../shared/proposal'
 import { todayInTokyo } from '../../shared/stock'
 import type { HouseholdScope } from '../auth/scope'
@@ -19,6 +19,7 @@ export async function proposeText(
 	ai: AiClient,
 	text: string,
 	now: Date,
+	ids: IdFactory = realIds,
 ): Promise<ProposeResult> {
 	const master = await loadMaster(db, scope)
 	let reply: Awaited<ReturnType<AiClient>>
@@ -39,6 +40,7 @@ export async function proposeText(
 			costMicroYen: costMicroYen(reply.inputTokens, reply.outputTokens),
 		},
 		now,
+		ids.aiUsage(),
 	)
 	const outcome = parseProposal(reply.text)
 	if (outcome.kind === 'unparseable') return { kind: 'unparseable' }
