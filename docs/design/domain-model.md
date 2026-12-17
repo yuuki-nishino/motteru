@@ -64,7 +64,7 @@ type Session = {
 - `GET /api/auth/google/callback` は `state` を Cookie と照らし、コードを ID トークンに替え、`jose` で署名（Google の JWKS）、`aud`、`iss`、`exp` を検証する。User と Identity は冪等に作る（同じ Google アカウントなら、何度でも User 1つ、Identity 1つ）。そのあとセッションを作り、生のトークンを `motteru_session`（HttpOnly、SameSite=Lax、https のときは Secure）に入れる。D1 にはハッシュだけを置く。失敗したときは `/?loginError=1` に戻す。
 - `GET /api/auth/google/login?next=/invite/<token>` の `next` は、`^/invite/[A-Za-z0-9_-]+$` に合うときだけ受け、`motteru_oidc` の Cookie に `state.code_verifier.next` の形で入れる。コールバックは成功したあと、同じ検査をもう一度して `next` に戻す。合わなければ無視して `/`（オープンリダイレクトの対策）。
 - `POST /api/auth/logout`（public）は、Cookie のセッションの行を消し、Cookie を消して 204 を返す。Cookie がなくても 204（冪等）。他のセッションには触らない。
-- 初回のリクエストの CPU 時間を 10ms 以下に近づけるため、isolate の起動時（グローバルスコープ）に `warm()` を走らせて、初回コストを先に払う。ログインのコールバック（jose、drizzle、Hono のルーター。[ADR 0003](../adr/0003-warm-up-at-isolate-start.md)）と、ふだんのルート（`/api/me`、`/api/home`、`/api/inventory`、`/api/shopping`、文章の案、反映。[ADR 0010](../adr/0010-warm-everyday-routes.md)）が対象。アプリ（`createApp`）もグローバルスコープで組み立てて、ルーターの構築を起動時に済ませる。グローバルスコープは乱数と本文つきの `Response` を作れないので、ウォームアップは ID を渡す口（`IdFactory`）を使い、Hono を通さずにルートが呼ぶ関数を直接通す。drizzle には `schema` を渡さない（`db.query` は使わない）。
+- 初回のリクエストの CPU 時間を 10ms 以下に近づけるため、isolate の起動時（グローバルスコープ）に `warm()` を走らせて、初回コストを先に払う。ログインのコールバック（jose、drizzle、Hono のルーター。[ADR 0003](../adr/0003-warm-up-at-isolate-start.md)）と、ふだんのルート（`/api/me`、`/api/home`、`/api/inventory`、`/api/shopping`、文章の案、反映。[ADR 0009](../adr/0009-warm-everyday-routes.md)）が対象。アプリ（`createApp`）もグローバルスコープで組み立てて、ルーターの構築を起動時に済ませる。グローバルスコープは乱数と本文つきの `Response` を作れないので、ウォームアップは ID を渡す口（`IdFactory`）を使い、Hono を通さずにルートが呼ぶ関数を直接通す。drizzle には `schema` を渡さない（`db.query` は使わない）。
 - 認証の結果は `Principal = { user, household | null }`。1回のクエリでセッション、ユーザー、メンバーシップ、世帯をまとめて引く。
 
 ### `GET /api/me`

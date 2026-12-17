@@ -149,7 +149,7 @@ npx wrangler tail --config wrangler.jsonc --env staging --format json
 
 ## cold-cpu
 
-新しい isolate の最初のリクエストの CPU 時間を、ステージングで測る（[ADR 0010](../adr/0010-warm-everyday-routes.md)）。同じビルドを `wrangler deploy` し直して isolate を入れ替え、主なルートを cold、warm の順に2回ずつ呼んで、`wrangler tail` の `cpuTime` を読む。1ラウンドに約1.5分かかる。デプロイするので、ステージングのビルドを先に作る（本番のビルドだと止まる）。
+新しい isolate の最初のリクエストの CPU 時間を、ステージングで測る（[ADR 0009](../adr/0009-warm-everyday-routes.md)）。同じビルドを `wrangler deploy` し直して isolate を入れ替え、主なルートを cold、warm の順に2回ずつ呼んで、`wrangler tail` の `cpuTime` を読む。1ラウンドに約1.5分かかる。デプロイするので、ステージングのビルドを先に作る（本番のビルドだと止まる）。
 
 ```sh
 CLOUDFLARE_ENV=staging npm run build
