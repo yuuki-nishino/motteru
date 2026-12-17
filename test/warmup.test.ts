@@ -12,6 +12,12 @@ describe('startup warm-up', () => {
 		await expect(warm()).resolves.toBeUndefined()
 	})
 
+	it('also runs through the staging row meter', async () => {
+		const d1 = createStubD1()
+		const env = { DB: d1, EXPOSE_D1_ROWS: '1' } as Env
+		await expect(warm(env, createApp(env), d1)).resolves.toBeUndefined()
+	})
+
 	it('reaches the writes of the text and apply routes, not just the reads', async () => {
 		const seen: string[] = []
 		const d1 = createStubD1((sql) => seen.push(sql))

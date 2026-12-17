@@ -11,6 +11,7 @@ import { scopeFor } from './auth/scope'
 import { findPrincipal } from './auth/session'
 import { applyProposal } from './commands/applyProposal'
 import { createDb } from './db/client'
+import { meterD1 } from './db/meter'
 import { getHome } from './db/repo/home'
 import { getInventory } from './db/repo/inventory'
 import { getShopping } from './db/repo/shopping'
@@ -52,7 +53,8 @@ export async function warm(
 	app: ReturnType<typeof createApp> = createApp(env),
 	d1: D1Database = stubD1,
 ) {
-	const db = createDb(d1)
+	// app.ts と同じに、ステージングだけは D1 を行数メーターで包む。
+	const db = createDb(env.EXPOSE_D1_ROWS === '1' ? meterD1(d1).d1 : d1)
 	const now = WARMUP_ISSUED_AT
 	const scope = async () => {
 		const principal = await findPrincipal(db, 'warmup', now)
