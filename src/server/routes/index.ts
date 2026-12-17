@@ -4,7 +4,7 @@ import { createCategoryRoute, deleteCategoryRoute, renameCategoryRoute } from '.
 import { getHomeRoute } from './home'
 import { createHouseholdRoute, getHouseholdRoute, renameHouseholdRoute } from './household'
 import { acceptInvitationRoute, createInvitationRoute, revokeInvitationRoute } from './invitations'
-import { archiveItemRoute, createItemRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
+import { archiveItemRoute, changeItemStoreRoute, createItemRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
 import { getMe } from './me'
 import type { RouteDef } from './route'
 import { addToShoppingRoute, checkShoppingRoute, getShoppingRoute, removeFromShoppingRoute } from './shopping'
@@ -84,6 +84,14 @@ export const routes: readonly RouteDef[] = [
 		denial: (v) => `/api/items/${v.itemId}`,
 		denialBody: (v) => ({ name: '牛乳', unit: '本', categoryId: v.otherCategoryId, usualStoreId: null, minQuantity: null }),
 		handler: updateItemRoute,
+	},
+	{
+		method: 'PUT',
+		path: '/api/items/:id/store',
+		access: 'household',
+		denial: (v) => `/api/items/${v.itemId}/store`,
+		denialBody: (v) => ({ usualStoreId: v.storeId }),
+		handler: changeItemStoreRoute,
 	},
 	{
 		method: 'DELETE',

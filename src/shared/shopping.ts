@@ -1,5 +1,6 @@
 import type { ShoppingEntryDto, StoreDto } from './api'
-import type { StoreId } from './ids'
+import type { Instant, StoreId } from './ids'
+import { todayInTokyo } from './stock'
 
 export const NO_STORE_LABEL = '店未設定'
 
@@ -10,5 +11,10 @@ export function groupByStore(entries: readonly ShoppingEntryDto[], stores: reado
 	const byStore = new Map(groups.map((group) => [group.storeId, group]))
 	const unset: ShoppingGroup = { storeId: null, name: NO_STORE_LABEL, entries: [] }
 	for (const entry of entries) (entry.storeId === null ? unset : (byStore.get(entry.storeId) ?? unset)).entries.push(entry)
-	return [...groups, unset].filter((group) => group.entries.length > 0)
+	return unset.entries.length > 0 || groups.length > 0 ? [...groups, unset] : groups
+}
+
+export function boughtLabel(boughtAt: Instant, boughtBy: string | null): string {
+	const day = todayInTokyo(new Date(boughtAt)).slice(5).replace('-', '/')
+	return boughtBy ? `${day} 購入済・${boughtBy}` : `${day} 購入済`
 }

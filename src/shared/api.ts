@@ -62,6 +62,9 @@ export const itemRequestSchema = z.object({
 export type ItemRequest = z.input<typeof itemRequestSchema>
 export type ItemFields = z.infer<typeof itemRequestSchema>
 
+export const itemStoreRequestSchema = z.object({ usualStoreId: storeIdSchema.nullable() })
+export type ItemStoreRequest = z.infer<typeof itemStoreRequestSchema>
+
 export const inventoryItemSchema = itemSchema.extend({
 	quantity: z.number().int().min(0),
 	nearestExpiresOn: localDateSchema.nullable(),
@@ -261,6 +264,7 @@ export const shoppingEntrySchema = z.object({
 	storeId: storeIdSchema.nullable(),
 	state: z.enum(['open', 'bought']),
 	boughtAt: instantSchema.nullable(),
+	boughtBy: z.string().nullable(),
 })
 export type ShoppingEntryDto = z.infer<typeof shoppingEntrySchema>
 

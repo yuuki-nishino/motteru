@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { ItemDto, ItemFields } from '../../shared/api'
-import { type ItemId, newItemId, toInstant } from '../../shared/ids'
+import { type ItemId, type StoreId, newItemId, toInstant } from '../../shared/ids'
 import type { HouseholdScope } from '../auth/scope'
 import type { Db } from '../db/client'
 import { itemColumns } from '../db/repo/inventory'
@@ -71,6 +71,32 @@ export async function updateItem(
 	} catch (error) {
 		const missing = await missingReference(db, scope, fields)
 		if (missing) return { kind: missing }
+		throw error
+	}
+}
+
+export async function changeItemStore(
+	db: Db,
+	scope: HouseholdScope,
+	id: ItemId,
+	usualStoreId: StoreId | null,
+	now: Date,
+): Promise<ItemWriteResult> {
+	try {
+		const [updated] = await db
+			.update(item)
+			.set({ usualStoreId, updatedAt: toInstant(now) })
+			.where(and(eq(item.id, id), eq(item.householdId, scope.householdId), isNull(item.archivedAt)))
+			.returning(itemColumns)
+		return updated ? { kind: 'ok', item: updated } : { kind: 'notFound' }
+	} catch (error) {
+		const [found] = usualStoreId
+			? await db
+					.select({ id: store.id })
+					.from(store)
+					.where(and(eq(store.id, usualStoreId), eq(store.householdId, scope.householdId)))
+			: []
+		if (usualStoreId && !found) return { kind: 'storeNotFound' }
 		throw error
 	}
 }

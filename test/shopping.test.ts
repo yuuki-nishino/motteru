@@ -4,11 +4,12 @@ import {
 	type StoreDto,
 	homeResponseSchema,
 	itemDetailResponseSchema,
+	itemSchema,
 	shoppingErrorSchema,
 	shoppingResponseSchema,
 	stockResponseSchema,
 } from '../src/shared/api'
-import { groupByStore } from '../src/shared/shopping'
+import { boughtLabel, groupByStore } from '../src/shared/shopping'
 import { BOUGHT_VISIBLE_HOURS, listQuantity } from '../src/shared/stock'
 import { harness, resetDb, testEnv, type Harness } from './helpers'
 import { member } from './member'
@@ -69,10 +70,25 @@ describe('groupByStore', () => {
 		])
 	})
 
-	it('leaves out stores without entries and shows only 店未設定 when no store is set', () => {
+	it('keeps stores without entries and shows 店未設定 last even when empty', () => {
 		const a = store('スーパーA', 0)
-		expect(groupByStore([entry('電池', null)], [a]).map((g) => g.name)).toEqual(['店未設定'])
-		expect(groupByStore([], [a])).toEqual([])
+		expect(groupByStore([entry('電池', null)], [a]).map((g) => [g.name, g.entries.length])).toEqual([
+			['スーパーA', 0],
+			['店未設定', 1],
+		])
+		expect(groupByStore([], [a]).map((g) => g.name)).toEqual(['スーパーA', '店未設定'])
+	})
+
+	it('has no groups when there are no stores and no entries', () => {
+		expect(groupByStore([], [])).toEqual([])
+	})
+})
+
+describe('boughtLabel', () => {
+	it('reads MM/DD 購入済・name with the date in Asia/Tokyo', () => {
+		expect(boughtLabel('2026-12-03T14:59:59.000Z' as never, 'alice')).toBe('12/03 購入済・alice')
+		expect(boughtLabel('2026-12-03T15:00:00.000Z' as never, 'alice')).toBe('12/04 購入済・alice')
+		expect(boughtLabel('2026-12-31T15:00:00.000Z' as never, null)).toBe('01/01 購入済')
 	})
 })
 
@@ -182,19 +198,51 @@ describe('GET /api/shopping', () => {
 		expect((await a.list()).entries).toEqual([])
 	})
 
-	it('keeps a bought entry for 72 hours and then drops it', async () => {
+	it('keeps a bought entry for 24 hours, including the boundary, and then drops it', async () => {
 		let now = new Date('2026-12-03T03:00:00Z')
 		const a = await household(harness({ now: () => now }), 'alice')
 		const eggs = await a.item({ name: '卵' })
 		await a.add([{ itemId: eggs.id, quantity: 1 }])
 		const entry = await a.entryOf(eggs.id)
+		const boughtAt = now
 		expect((await a.check(entry.id, 1, null)).status).toBe(200)
 		expect(await a.list()).toMatchObject({ entries: [{ id: entry.id, state: 'bought', boughtAt: now.toISOString() }] })
-		now = new Date(now.getTime() + (BOUGHT_VISIBLE_HOURS - 1) * 3600_000)
+		const at = (ms: number) => {
+			now = new Date(boughtAt.getTime() + ms)
+		}
+		at((BOUGHT_VISIBLE_HOURS - 1) * 3600_000)
 		expect((await a.list()).entries).toHaveLength(1)
-		now = new Date(now.getTime() + 2 * 3600_000)
+		at(BOUGHT_VISIBLE_HOURS * 3600_000)
+		expect((await a.list()).entries).toHaveLength(1)
+		at(BOUGHT_VISIBLE_HOURS * 3600_000 + 1)
 		expect((await a.list()).entries).toEqual([])
+		expect(BOUGHT_VISIBLE_HOURS).toBe(24)
 		expect(await count('SELECT COUNT(*) AS n FROM shopping_list_entry')).toBe(1)
+	})
+
+	it('names the member who checked the entry and gives null for open entries', async () => {
+		const h = harness()
+		const a = await household(h, 'alice')
+		const eggs = await a.item({ name: '卵' })
+		const milk = await a.item({ name: '牛乳' })
+		await a.add([
+			{ itemId: eggs.id, quantity: 1 },
+			{ itemId: milk.id, quantity: 1 },
+		])
+		expect((await a.check((await a.entryOf(eggs.id)).id, 1, null)).status).toBe(200)
+		const { entries } = await a.list()
+		expect(entries.map((e) => [e.name, e.state, e.boughtBy])).toEqual([
+			['牛乳', 'open', null],
+			['卵', 'bought', 'alice'],
+		])
+	})
+
+	it('names the user who restocked by hand when that marked the entry bought', async () => {
+		const a = await household(harness(), 'alice')
+		const eggs = await a.item({ name: '卵' })
+		await a.add([{ itemId: eggs.id, quantity: 1 }])
+		await a.restock(eggs.id, 1)
+		expect((await a.entryOf(eggs.id)).boughtBy).toBe('alice')
 	})
 
 	it('lists the item again as a new open entry after it was bought', async () => {
@@ -208,6 +256,72 @@ describe('GET /api/shopping', () => {
 			['open', 3],
 			['bought', 1],
 		])
+	})
+})
+
+describe('PUT /api/items/:id/store', () => {
+	const put = (m: Awaited<ReturnType<typeof household>>, itemId: string, body: unknown) =>
+		m.send('PUT', `/api/items/${itemId}/store`, body)
+
+	it('changes only the usual store and moves the shopping row with it', async () => {
+		const a = await household(harness(), 'alice')
+		const superA = await a.store('スーパーA')
+		const drug = await a.store('ドラッグストアB')
+		const eggs = await a.item({ name: '卵', unit: 'パック', usualStoreId: superA.id, minQuantity: 2 })
+		await a.add([{ itemId: eggs.id, quantity: 1 }])
+		const res = await put(a, eggs.id, { usualStoreId: drug.id })
+		expect(res.status).toBe(200)
+		expect(itemSchema.parse(await res.json())).toEqual({ ...eggs, usualStoreId: drug.id })
+		expect((await a.entryOf(eggs.id)).storeId).toBe(drug.id)
+	})
+
+	it('accepts null to clear the store', async () => {
+		const a = await household(harness(), 'alice')
+		const superA = await a.store('スーパーA')
+		const eggs = await a.item({ name: '卵', usualStoreId: superA.id })
+		const res = await put(a, eggs.id, { usualStoreId: null })
+		expect(res.status).toBe(200)
+		expect(itemSchema.parse(await res.json()).usualStoreId).toBeNull()
+	})
+
+	it('404s storeNotFound for a store of another household and changes nothing', async () => {
+		const h = harness()
+		const a = await household(h, 'alice')
+		const b = await household(h, 'bob')
+		const superA = await a.store('スーパーA')
+		const theirs = await b.store('他の店')
+		const eggs = await a.item({ name: '卵', usualStoreId: superA.id })
+		for (const storeId of [theirs.id, crypto.randomUUID()]) {
+			const res = await put(a, eggs.id, { usualStoreId: storeId })
+			expect(res.status).toBe(404)
+			expect(await res.json()).toEqual({ error: 'storeNotFound' })
+		}
+		expect((await a.detail(eggs.id)).item.usualStoreId).toBe(superA.id)
+	})
+
+	it('404s for an archived, unknown or other household item', async () => {
+		const h = harness()
+		const a = await household(h, 'alice')
+		const b = await household(h, 'bob')
+		const superA = await a.store('スーパーA')
+		const gone = await a.item({ name: '古い' })
+		await a.send('DELETE', `/api/items/${gone.id}`)
+		const theirs = await b.item({ name: '塩' })
+		for (const id of [gone.id, crypto.randomUUID(), theirs.id, 'nope']) {
+			const res = await put(a, id, { usualStoreId: superA.id })
+			expect(res.status).toBe(404)
+		}
+		expect((await b.inventory()).items[0]?.usualStoreId).toBeNull()
+	})
+
+	it.each([
+		['missing store', {}],
+		['non-uuid store', { usualStoreId: 'x' }],
+		['not an object', 'nope'],
+	])('rejects %s with 400', async (_, body) => {
+		const a = await household(harness(), 'alice')
+		const eggs = await a.item({ name: '卵' })
+		expect((await put(a, eggs.id, body)).status).toBe(400)
 	})
 })
 

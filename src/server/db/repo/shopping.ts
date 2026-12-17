@@ -4,7 +4,7 @@ import { toInstant } from '../../../shared/ids'
 import { BOUGHT_VISIBLE_HOURS } from '../../../shared/stock'
 import type { HouseholdScope } from '../../auth/scope'
 import type { Db } from '../client'
-import { item, shoppingListEntry, store } from '../schema'
+import { item, shoppingListEntry, stockEvent, store, user } from '../schema'
 
 const HOUR_MS = 60 * 60 * 1000
 
@@ -20,12 +20,18 @@ export async function getShopping(db: Db, scope: HouseholdScope, now: Date): Pro
 		storeId: item.usualStoreId,
 		state: shoppingListEntry.state,
 		boughtAt: shoppingListEntry.boughtAt,
+		boughtBy: user.displayName,
 	}
 	const entries = (state: 'open' | 'bought', ...extra: ReturnType<typeof gte>[]) =>
 		db
 			.select(columns)
 			.from(shoppingListEntry)
 			.innerJoin(item, and(eq(item.householdId, shoppingListEntry.householdId), eq(item.id, shoppingListEntry.itemId)))
+			.leftJoin(
+				stockEvent,
+				and(eq(stockEvent.householdId, shoppingListEntry.householdId), eq(stockEvent.id, shoppingListEntry.eventId)),
+			)
+			.leftJoin(user, eq(user.id, stockEvent.actorUserId))
 			.where(
 				and(
 					eq(shoppingListEntry.householdId, scope.householdId),
