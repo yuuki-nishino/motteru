@@ -67,6 +67,11 @@ describe('summarize', () => {
 		expect(summarize(rows, reference)[0]?.cer).toBe(0)
 	})
 
+	it('does not count a conflict tag on a good transcript as a failure', () => {
+		const rows = [row({ method: 'ai', error: 'conflict:browser:audio-capture' })]
+		expect(summarize(rows, reference)[0]?.failures).toBe(0)
+	})
+
 	it('computes per method CER, p95, failures and device label', () => {
 		const rows = [
 			row({ sentence_id: 's01', method: 'browser', transcript: '牛乳を買った', latency_ms: 300 }),

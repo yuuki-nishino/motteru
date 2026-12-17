@@ -15,26 +15,29 @@ import {
 	type VoiceRow,
 } from './score'
 
-const USAGE = `usage: npm run eval:voice -- [--env staging] [--db <database>] [--local] [--from <rows.json>]
+const USAGE = `usage: npm run eval:voice -- [--env staging] [--db <database>] [--local] [--only <user agent の一部>] [--from <rows.json>]
+  --only  user agent にこの文字を含む行だけを採点する（例：iPhone）
   既定は、ステージングの D1（motteru-staging）を wrangler で読む（SELECT だけ）。
   --from  wrangler d1 execute --json の出力、または行の配列を書いた JSON を読む（D1 に触らない）`
 
-type Args = { env: string; db: string; target: '--remote' | '--local'; from: string | null }
+type Args = { env: string; db: string; target: '--remote' | '--local'; from: string | null; only: string | null }
 
 function parseArgs(argv: string[]): Args {
 	let env = 'staging'
 	let db: string | null = null
 	let target: Args['target'] = '--remote'
 	let from: string | null = null
+	let only: string | null = null
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i]
 		if (arg === '--env') env = argv[++i] ?? env
 		else if (arg === '--db') db = argv[++i] ?? null
 		else if (arg === '--local') target = '--local'
 		else if (arg === '--from') from = argv[++i] ?? null
+		else if (arg === '--only') only = argv[++i] ?? null
 		else throw new Error(`unknown argument ${arg}\n${USAGE}`)
 	}
-	return { env, db: db ?? `motteru-${env}`, target, from }
+	return { env, db: db ?? `motteru-${env}`, target, from, only }
 }
 
 const SELECT_RESULTS = `SELECT sentence_id, method, mode, attempt, transcript, latency_ms, audio_seconds, error, user_agent, created_at FROM lab_voice_result ORDER BY created_at`
@@ -161,7 +164,9 @@ export function renderReport(input: { rows: VoiceRow[]; sentences: Sentence[]; u
 if (import.meta.url === `file://${process.argv[1]}`) {
 	const args = parseArgs(process.argv.slice(2))
 	const sentences = JSON.parse(await readFile(path.join(evalDir, 'voice', 'sentences.json'), 'utf8')) as Sentence[]
-	const { rows, usage } = await loadRows(args)
+	const loaded = await loadRows(args)
+	const { usage } = loaded
+	const rows = args.only ? loaded.rows.filter((r) => r.user_agent.includes(args.only ?? '')) : loaded.rows
 	if (rows.length === 0) {
 		console.error('結果の行がまだない。試験の画面で読み上げてから流す。')
 		process.exit(1)

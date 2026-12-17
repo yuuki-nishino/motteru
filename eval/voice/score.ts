@@ -128,7 +128,7 @@ export function summarize(rows: readonly VoiceRow[], reference: ReadonlyMap<stri
 			method: method as 'browser' | 'ai',
 			mode: modes.size === 1 ? ([...modes][0] ?? 'mixed') : 'mixed',
 			sentences: known.length,
-			failures: known.filter((row) => row.error !== null || row.transcript.trim() === '').length,
+			failures: known.filter((row) => (row.error !== null && !row.error.startsWith('conflict:')) || row.transcript.trim() === '').length,
 			cer: totalCer(known.map((row) => charErrors(reference.get(row.sentence_id) ?? '', row.transcript))),
 			p95Ms: percentile95(known.map((row) => row.latency_ms)),
 			audioSeconds: known.reduce((sum, row) => sum + (row.audio_seconds ?? 0), 0),
