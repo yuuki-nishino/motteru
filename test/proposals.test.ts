@@ -52,6 +52,17 @@ const usageRows = async () =>
 	}>()).results
 
 describe('POST /api/proposals/text', () => {
+	it('keeps category and store names apart under the staging row meter, where duplicate column names collapse', async () => {
+		const { ai, propose, items } = await setup(mockReply, { env: { EXPOSE_D1_ROWS: '1' } })
+		const res = await propose()
+		expect(res.status).toBe(200)
+		const body = proposalResponseSchema.parse(await res.json())
+		const detergent = body.items.find((item) => item.id === items.detergent.id)
+		expect(detergent).toMatchObject({ name: '洗剤', usualStoreName: 'ドラッグストアB' })
+		expect(ai.calls[0]?.system).toContain(`${items.milk.id} | 牛乳 | `)
+		expect(ai.calls[0]?.system).not.toMatch(new RegExp(`${items.milk.id} \\| 牛乳 \\| 牛乳`))
+	})
+
 	it('turns the mock sentence into the 5 operations and describes the items they point at', async () => {
 		const { ai, propose, items } = await setup(mockReply)
 		const res = await propose()

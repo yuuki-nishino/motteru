@@ -8,9 +8,11 @@ import { aiUsage, category, item, store } from '../schema'
 
 export type MasterRow = { id: ItemId; name: string; categoryName: string }
 
+// 同じ名前の列（item.name と category.name、store.name）は別名にする。ステージングの行数メーター（src/server/db/meter.ts）は
+// 列名で行を読むので、別名がないと片方がつぶれる。
 export const loadMaster = (db: Db, scope: HouseholdScope): Promise<MasterRow[]> =>
 	db
-		.select({ id: item.id, name: item.name, categoryName: category.name })
+		.select({ id: item.id, name: item.name, categoryName: sql<string>`${category.name}`.as('category_name') })
 		.from(item)
 		.innerJoin(category, and(eq(category.householdId, item.householdId), eq(category.id, item.categoryId)))
 		.where(and(eq(item.householdId, scope.householdId), isNull(item.archivedAt)))
@@ -26,7 +28,7 @@ export const loadProposalItems = (db: Db, scope: HouseholdScope, ids: readonly I
 					name: item.name,
 					quantity: sql<number>`COALESCE((SELECT SUM(open_lot.remaining) FROM lot AS open_lot WHERE open_lot.household_id = item.household_id AND open_lot.item_id = item.id AND open_lot.remaining > 0), 0)`.mapWith(Number),
 					minQuantity: item.minQuantity,
-					usualStoreName: store.name,
+					usualStoreName: sql<string | null>`${store.name}`.as('usual_store_name'),
 					onList: sql<boolean>`EXISTS (SELECT 1 FROM shopping_list_entry AS listed WHERE listed.household_id = item.household_id AND listed.item_id = item.id AND listed.state = 'open')`.mapWith(Boolean),
 				})
 				.from(item)
