@@ -351,7 +351,9 @@ type ShoppingListEntry = {
 }
 ```
 
-`bought` の項目は、買った日から3日間、取り消し線つきで表示する（仮決め）。レシートの確認画面では、この3日間に `bought` になった項目に「補充済み」の印をつける。
+`bought` の項目は、買ってから24時間（`BOUGHT_VISIBLE_HOURS`、`src/shared/stock.ts`）、取り消し線つきで表示する。サブ行は「MM/DD 購入済・（チェックした人の名前）」で、MM/DD は買った日（Asia/Tokyo）、名前は `bought` にした `stock_event` の `actor_user_id` の `user.display_name`（設定画面のメンバー一覧と同じ名前）。レシートの確認画面では、この24時間に `bought` になった項目に「補充済み」の印をつける。
+
+店ごとの表示は、項目の店ではなく品目の `usual_store_id` で決まる。リスト上で項目を別の店へ移すと、品目の普段の店が変わる（項目ごとの店は持たない。ADR 0007）。
 
 #### 表と制約（PR6）
 
@@ -363,7 +365,7 @@ type ShoppingListEntry = {
 | 外部キー | `(household_id, item_id)` → `item`、`(household_id, event_id)` → `stock_event`、`added_by` → `user` |
 | `CHECK` | `quantity BETWEEN 1 AND 999`。`state` は1つの `CHECK` で決める：`open` なら `bought_at` と `event_id` が null、`bought` なら `bought_at` が not null（`event_id` は null でもよい。将来、イベントなしで bought にする経路のため）。`state` がこの2つ以外の値なら、どちらにも当たらず拒否される |
 | I7 | 部分一意インデックス `shopping_open_item (household_id, item_id) WHERE state = 'open'` |
-| 読み取り | `shopping_household_bought (household_id, bought_at) WHERE state = 'bought'`。72時間の `bought` を範囲で引く。`open` は I7 のインデックスで引く |
+| 読み取り | `shopping_household_bought (household_id, bought_at) WHERE state = 'bought'`。24時間の `bought` を範囲で引く。`open` は I7 のインデックスで引く |
 
 `migrations/0006_shopping_list.sql` が作る。`stock_event` への外部キーは `(household_id, event_id)` の複合で、`event_id` が null のときは SQLite が検査しない。
 
@@ -376,20 +378,22 @@ type ShoppingListEntry = {
 | `addToShoppingList(lines: { itemId, quantity }[])` | `ok`（`itemIds`）、`itemNotFound` | 先に品目（アーカイブ済みを除く）を1回読み、1つでも世帯になければ何も書かずに `itemNotFound`。行ごとに `INSERT ... ON CONFLICT DO NOTHING`。すでに `open` な項目がある品目は何もしない（I7。個数も変えない） |
 | `removeFromShoppingList(entryId)` | `ok`、`entryNotFound` | `DELETE ... WHERE id = ? AND household_id = ?`。`bought` の行も消せる |
 | `checkShoppingEntry(entryId, quantity, expiresOn, requestId)` | `ok` / `duplicate`（`items`）、`entryNotFound`、`alreadyBought` | 先に項目を1回読んで品目の ID を得る（なければ `entryNotFound`）。そのあと `restock` を `source: 'shopping'` と `entryId` つきで呼ぶ。lot の `INSERT ... SELECT` は、品目の条件に `EXISTS (SELECT 1 FROM shopping_list_entry WHERE id = entryId AND item_id = item.id AND state = 'open')` を足す。項目が `open` でなければ lot ができず、行の外部キーで batch ごと戻る。失敗のあと、`restock` が `requestId` のイベントがあれば `duplicate`、品目がなければ `itemNotFound`、項目が `open` でなければ `entryNotOpen` を返す。`checkShoppingEntry` は項目を読み直し、`bought` なら `alreadyBought`（409）、消えていたりアーカイブ済みの品目なら `entryNotFound`（404）にする。別の `requestId` で2人が同時に押しても、後の batch で項目が `bought` になっているので、補充は1回だけ |
+| `changeItemStore(itemId, usualStoreId \| null)` | `ok`（`item`）、`notFound`、`storeNotFound` | `UPDATE item SET usual_store_id, updated_at WHERE id = ? AND household_id = ? AND archived_at IS NULL RETURNING`。`usual_store_id` は `(household_id, usual_store_id)` の複合外部キーなので、別の世帯の店は外部キーで失敗し、そのあと店を引き直して `storeNotFound` にする。名前や個数など、店以外は変えない |
 | `restock`（変更） | `entryNotOpen` を足す（`entryId` を渡したときだけ） | lot と行の insert のあとに `UPDATE shopping_list_entry SET state = 'bought', bought_at = ?, event_id = ? WHERE household_id = ? AND item_id = ? AND state = 'open'` を足す（個数の SELECT の前）。`source` を問わず、補充した品目の `open` な項目は `bought` になる |
 
 #### PR6 のルート
 
 | メソッドとパス | access |
 |---|---|
-| `GET /api/shopping` | household（`caller-scoped`）。200 `{ entries, stores }`（`shoppingResponseSchema`）。`entries` は `open` の項目（`added_at` の昇順）のあとに、`bought_at` が今から72時間以内の `bought` の項目（新しい順）を並べる（アーカイブ済みの品目を除く）。各行 `{ id, itemId, name, unit, quantity, itemQuantity, minQuantity, storeId, state, boughtAt }`。`itemQuantity` は品目の今の個数。`stores` は世帯の店を `sort_order` 順。1回の D1 batch で3つのクエリ（`open`、`bought`、店）を読む |
+| `GET /api/shopping` | household（`caller-scoped`）。200 `{ entries, stores }`（`shoppingResponseSchema`）。`entries` は `open` の項目（`added_at` の昇順）のあとに、`bought_at` が今から24時間以内（ちょうど24時間を含む）の `bought` の項目（新しい順）を並べる（アーカイブ済みの品目を除く）。各行 `{ id, itemId, name, unit, quantity, itemQuantity, minQuantity, storeId, state, boughtAt, boughtBy }`。`boughtBy` は `bought` の項目を補充したユーザーの表示名で、`open` の項目と、イベントのない `bought` の項目は null（`stock_event` と `user` への LEFT JOIN）。`itemQuantity` は品目の今の個数。`stores` は世帯の店を `sort_order` 順。1回の D1 batch で3つのクエリ（`open`、`bought`、店）を読む |
+| `PUT /api/items/:id/store` | household（`denial: (v) => '/api/items/' + v.itemId + '/store'`、`denialBody: { usualStoreId: v.storeId }`）。本文 `{ usualStoreId: StoreId \| null }`（`itemStoreRequestSchema`）。200 品目（`itemSchema`）。404 `not_found`（品目が世帯になく、またはアーカイブ済み）、404 `storeNotFound`（店が世帯にない）、400 本文が不正 |
 | `POST /api/shopping` | household（`denial: () => '/api/shopping'`、`denialBody`）。本文 `{ lines: { itemId, quantity(1〜999) }[] }`、1〜100行、同じ品目の重複は 400。200 `{ itemIds }`。品目がなければ 404 `{ error: 'itemNotFound' }` |
 | `DELETE /api/shopping/:id` | household（`denial: (v) => '/api/shopping/' + v.entryId`）。204。なければ 404 `{ error: 'entryNotFound' }` |
 | `POST /api/shopping/:id/check` | household（`denial: (v) => '/api/shopping/' + v.entryId + '/check'`、`denialBody`）。本文 `{ requestId, quantity(1〜999), expiresOn }`。200 `{ items }`（restock と同じ）。404 `entryNotFound`、409 `alreadyBought` |
 
 `GET /api/home` の `low` の各行と `GET /api/items/:id` に `onList: boolean`（同じ品目の `open` な項目があるか）を足した。`EXISTS` の副問い合わせで、I7 のインデックスから1行だけ引く。
 
-要求と応答のスキーマは `src/shared/api.ts`（`addToShoppingRequestSchema`、`addToShoppingResponseSchema`、`checkShoppingRequestSchema`、`shoppingResponseSchema`、`shoppingErrorSchema`）。店ごとの分け方は `src/shared/shopping.ts` の `groupByStore`（店の `sort_order` 順、`usualStoreId` が null の項目は最後の「店未設定」、空の店は出さない）。
+要求と応答のスキーマは `src/shared/api.ts`（`addToShoppingRequestSchema`、`addToShoppingResponseSchema`、`checkShoppingRequestSchema`、`shoppingResponseSchema`、`shoppingErrorSchema`）。店ごとの分け方は `src/shared/shopping.ts` の `groupByStore`（店の `sort_order` 順に、項目のない店も含めてすべての店、そのあとに `usualStoreId` が null の項目の「店未設定」。「店未設定」は、項目があるか、店が1つでもあるときに出す）。`boughtLabel(boughtAt, boughtBy)` が「MM/DD 購入済・名前」を作る。
 
 ステージング（品目200件、ロット約500件、リスト項目34件のうち5件が `bought`）で測った。
 
