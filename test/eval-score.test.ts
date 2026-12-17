@@ -5,7 +5,6 @@ import {
 	monthlyCostUsd,
 	nameAccuracy,
 	operationAccuracy,
-	parseOutcome,
 	percentile95,
 	receiptPrecision,
 	receiptRecall,
@@ -17,8 +16,7 @@ import {
 } from '../eval/score'
 import { estimateExpiry } from '../eval/expiry-table'
 import type { LocalDate } from '../src/shared/ids'
-import type { Operation } from '../src/shared/proposal'
-import { operationSchema, receiptProposalSchema, textProposalSchema } from '../src/shared/proposal'
+import { type Operation, operationSchema, parseProposal, receiptProposalSchema, textProposalSchema } from '../src/shared/proposal'
 
 const milk = { kind: 'existing', itemId: 'milk' } as const
 const egg = { kind: 'existing', itemId: 'egg' } as const
@@ -324,9 +322,9 @@ describe('proposal schema', () => {
 	})
 })
 
-describe('parseOutcome', () => {
+describe('parseProposal', () => {
 	const json = respond(perfect)
-	const parse = (raw: string) => parseOutcome(raw, textProposalSchema).kind
+	const parse = (raw: string) => parseProposal(raw).kind
 
 	it.each([
 		['bare JSON', json],
