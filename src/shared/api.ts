@@ -52,8 +52,10 @@ export const itemSchema = z.object({
 })
 export type ItemDto = z.infer<typeof itemSchema>
 
+export const itemNameSchema = z.string().trim().min(1).max(60)
+
 export const itemRequestSchema = z.object({
-	name: z.string().trim().min(1).max(60),
+	name: itemNameSchema,
 	unit: z.string().trim().min(1).max(10),
 	categoryId: categoryIdSchema,
 	usualStoreId: storeIdSchema.nullable(),

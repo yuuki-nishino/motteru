@@ -1,0 +1,77 @@
+[
+	{
+		"id": "example-milk",
+		"name": "牛乳",
+		"categoryName": "生鮮食品"
+	},
+	{
+		"id": "example-egg",
+		"name": "卵",
+		"categoryName": "生鮮食品"
+	},
+	{
+		"id": "example-yogurt",
+		"name": "ヨーグルト",
+		"categoryName": "生鮮食品"
+	},
+	{
+		"id": "example-natto",
+		"name": "納豆",
+		"categoryName": "生鮮食品"
+	},
+	{
+		"id": "example-tofu",
+		"name": "豆腐",
+		"categoryName": "生鮮食品"
+	},
+	{
+		"id": "example-chicken",
+		"name": "鶏むね肉",
+		"categoryName": "生鮮食品"
+	},
+	{
+		"id": "example-tomato",
+		"name": "トマト",
+		"categoryName": "生鮮食品"
+	},
+	{
+		"id": "example-bread",
+		"name": "食パン",
+		"categoryName": "その他食材"
+	},
+	{
+		"id": "example-rice",
+		"name": "米",
+		"categoryName": "その他食材"
+	},
+	{
+		"id": "example-soy",
+		"name": "醤油",
+		"categoryName": "調味料"
+	},
+	{
+		"id": "example-miso",
+		"name": "味噌",
+		"categoryName": "調味料"
+	},
+	{
+		"id": "example-sugar",
+		"name": "砂糖",
+		"categoryName": "調味料"
+	},
+	{
+		"id": "example-detergent",
+		"name": "洗剤",
+		"categoryName": "日用品"
+	},
+	{
+		"id": "example-toiletpaper",
+		"name": "トイレットペーパー",
+		"categoryName": "日用品"
+	},
+	{
+		"id": "example-shampoo",
+		"name": "シャンプー",
+		"categoryName": "日用品"
+	}
+]

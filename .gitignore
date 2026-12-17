@@ -7,3 +7,13 @@ dist
 playwright-report
 test-results
 *.tsbuildinfo
+# 評価の本物のデータは公開リポジトリに置かない。コミットするのは example だけ
+eval/data/items.json
+eval/data/expiry.jsonl
+eval/data/text/*
+!eval/data/text/example*
+eval/data/receipts/*
+!eval/data/receipts/example*
+eval/reports/*
+!eval/reports/example-*
+eval/.env

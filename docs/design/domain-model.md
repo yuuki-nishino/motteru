@@ -552,7 +552,7 @@ src/web/           React の SPA
 migrations/        drizzle-kit が出す SQL（番号は 0000 から）
 test/              vitest。Workers のランタイムと D1 のローカルで動く
 e2e/               Playwright
-eval/              AI の評価スクリプト。実データは .gitignore に入れる
+eval/              AI の評価スクリプト（[ai-eval.md](ai-eval.md)）。レシートの画像は .gitignore に入れる
 scripts/           probe.ts（速さと D1 の読み取り行数。品目200件、ロット約500件を入れて測る）、check-ledger.ts（I3 の確認。品目ごとに sum(delta) と sum(remaining) を比べ、ずれがあれば列挙して exit 1）
 ```
 
