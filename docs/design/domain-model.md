@@ -423,6 +423,8 @@ type AiUsage = {
 }
 ```
 
+`ai_usage` 表（`migrations/0007_ai_usage.sql`）は `(household_id, created_at)` にインデックスを持つ。`POST /api/proposals/text` が、AI の呼び出しが返ったあとに必ず1行書く。応答が使えない形でも書く。呼び出しが例外で終わったとき（ネットワーク、タイムアウト、HTTP エラー）は書かない。ステージングの E2E 用の応答（`x-e2e-ai-reply`）は、`model` が `e2e-replay`、トークンと費用が 0 の行を書く。`costMicroYen` は `src/server/ai/model.ts` の単価と為替（155円/USD）で、`round(155 × (入力 × 0.10 + 出力 × 0.50))`。流れとデータの形は [proposals.md](proposals.md)。
+
 ## 不変条件
 
 | # | 不変条件 | どこで守るか | どう確かめるか |
@@ -466,7 +468,7 @@ type AiUsage = {
 | `addToShoppingList` | 品目の一覧、個数 | ShoppingListEntry(open)。すでにあれば何もしない | なし |
 | `removeFromShoppingList` | 項目 | ShoppingListEntry を消す | なし |
 | `checkShoppingEntry` | 項目、個数、期限 | `restock` と同じ。項目を bought にする | `restock` の行を1つ（source は `shopping`） |
-| `applyProposal` | 確認画面で直したあとの案（新しい品目、補充、消費、リスト追加、外す項目） | 上のコマンドを1つの batch にまとめたもの | 補充と消費をまとめて1つのイベント |
+| `applyProposal` | 確認画面で直したあとの案（新しい品目、補充、消費、リスト追加。外した項目は送らない） | 上のコマンドを1つの batch にまとめたもの | 補充と消費をまとめて1つのイベント（リスト追加だけでも1つ書く）。[proposals.md](proposals.md) |
 
 `restock` のリスト連動は、文章入力・音声・レシートで同じに動く。要件はレシートについて書いているが、モックの確認画面では文章入力でも「買い物リストの『卵』を買ったにします」と出しているため、そろえた。
 
@@ -530,6 +532,14 @@ PR3 の表。
 | `DELETE /api/categories/:id?moveTo=<categoryId>` | household（`denial: (v) => '/api/categories/' + v.categoryId + '?moveTo=' + v.otherCategoryId`）。204。`moveTo` がないと 400、`moveTo` が自分自身か世帯にないと 400 `invalid_move_target`、対象がなければ 404 |
 | `DELETE /api/stores/:id` | household（`denial: (v) => '/api/stores/' + v.storeId`）。204、なければ 404 |
 
+PR8 の表。
+
+| メソッドとパス | access |
+|---|---|
+| `POST /api/proposals/text` | household（`caller-scoped`、`denialBody`）。本文 `{ text }`（trim して1〜500字）。200 `ProposalResponse`（`{ operations, items }`、`src/shared/proposalApi.ts`）。AI の応答が案の形でない、または品目マスタにない `existing` の品目 ID を指していれば 422 `{ error: 'unparseable' }`（別の世帯の品目 ID も同じ）。AI の呼び出しが例外で終われば 502 `{ error: 'ai_unavailable' }`。在庫も買い物リストも変えない。ヘッダー `x-e2e-login-secret` が合うときだけ、ヘッダー `x-e2e-ai-reply`（UTF-8 の応答を base64 にした文字列）をそのまま応答に使い、OpenAI を呼ばない |
+| `POST /api/proposals/apply` | household（`denial: () => '/api/proposals/apply'`、`denialBody`）。本文 `ApplyProposalRequest`（`{ requestId, source: 'text', newItems, operations }`、操作は1〜100件）。200 `{ items: [{ itemId, quantity }] }`（操作が指した品目の今の個数）。別の世帯の品目、アーカイブ済みの品目、別の世帯のカテゴリは 404 `{ error: 'itemNotFound' }`。足りなければ 409 `insufficient_stock`、競り負けが続けば 409 `conflict`。同じ `requestId` の再送は 200（個数は今の値） |
+| `GET /api/ai-usage` | household（`caller-scoped`）。200 `{ calls, costMicroYen }`。Asia/Tokyo の月初から今までの、呼んだ世帯の `ai_usage` の合計 |
+
 ステージングだけ、環境変数 `EXPOSE_D1_ROWS=1` で、レスポンスに `x-d1-rows-read`（その1リクエストで D1 が読んだ行数）が付く。`db/meter.ts` が D1 のバインディングを包んで数える。
 
 ## モジュール構成
@@ -546,7 +556,7 @@ src/server/        Hono の Worker
   db/meter.ts      D1 の読み取り行数を数える（ステージングだけ）
   commands/        上の表のコマンド
   routes/          HTTP のルート。index.ts がルート表、route.ts が guard。入力を zod で解析してコマンドを呼ぶだけにする
-  ai/              外部の AI API の呼び出し（AI の PR で作る）
+  ai/              外部の AI API の呼び出し。model.ts（`AiClient` の型、モデル名と単価、`costMicroYen`）、openai.ts（Chat Completions を `fetch` で呼ぶ `AiClient`）、prompt.ts（文章の案のプロンプト。eval/ も同じものを読む）、proposeText.ts（品目マスタを読み、AI を呼び、`ai_usage` を書き、応答を `parseProposal` で読む）
 src/web/           React の SPA
   screens/         モックの画面ごとに1つ
 migrations/        drizzle-kit が出す SQL（番号は 0000 から）

@@ -81,12 +81,17 @@ type ApplyOperation =
 
 ```ts
 // src/server/commands/applyProposal.ts
-type Snapshot = { items: Map<ItemId, { lots: LotState[] }>; nameToItemId: Map<string, ItemId> }
+type Snapshot = {
+	items: Map<ItemId, { minQuantity: number | null; lots: LotState[] }>   // 案が指す品目と、新しい品目と同じ名前の品目
+	nameToItemId: Map<string, ItemId>
+	categoryIds: Set<CategoryId>                                           // 新しい品目のカテゴリのうち、世帯にあるもの
+}
 type Plan = {
 	createItems: { id: ItemId; name: string; categoryId: CategoryId }[]
-	restocks: { itemId: ItemId; lotId: LotId; quantity: number; expiresOn: LocalDate | null }[]
+	restocks: { itemId: ItemId; lotId: LotId; quantity: number; expiresOn: LocalDate | null; purchasedOn: LocalDate }[]
 	takes: { itemId: ItemId; lotId: LotId; take: number }[]      // allocateConsumption / allocateAll の結果
 	listAdds: { itemId: ItemId; quantity: number }[]
+	itemIds: ItemId[]                                            // 操作が指した品目。応答の個数はこの順
 }
 function planApply(request, snapshot, today): Plan | { kind: 'insufficient_stock'; itemId; available } | { kind: 'itemNotFound' }
 ```
@@ -104,3 +109,18 @@ function planApply(request, snapshot, today): Plan | { kind: 'insufficient_stock
 - 確認画面は、補充・消費・リスト追加の区画に分け、新しい品目には「新しい品目」の印とカテゴリの選択を出す。1件ずつ、個数の −／＋、期限の日付、外す、当てはめ直す（品目の一覧か「新しい品目のまま」）ができる。
 - 必需品（`minQuantity` がある）の使い切りには「買い物リストにも入れますか？ 入れる」を出し、押すとリスト追加を1件足す。
 - 反映が成功したらシートを閉じ、今の画面を読み直す。失敗したら確認画面のまま理由を出す。
+
+## 実装で決めたこと（PR8）
+
+設計に書いていなかったことを、実装のときに決めた。
+
+- `POST /api/proposals/text` は、AI の呼び出しが返ったら `ai_usage` に1行書いてから応答を読む。応答が案の形でなくても書く。呼び出しが例外で終われば何も書かず、502 `{ error: 'ai_unavailable' }` を返す。`OPENAI_API_KEY` がないときも同じ 502。
+- 応答を読んで、品目マスタ（世帯のアーカイブされていない品目）にない `existing` の ID があれば、別の世帯の ID でも 422 `unparseable`。品目の状態（個数、最低数、いつもの店、リストの有無）は、案が指す品目だけを1回のクエリで読む。
+- `x-e2e-ai-reply` は、秘密が合うときだけ使う。`ai_usage` には `model = 'e2e-replay'`、トークンと費用 0 の行を書く。base64 でない、または UTF-8 でないときは 400。
+- 新しい品目の単位は `個`（`NEW_ITEM_UNIT`）。カテゴリは `newItems` で指定されたもの。単位と最低数、いつもの店は、反映のあとに品目の編集で直す。
+- 操作が指さない `newItems` の品目は作らない。同じ名前の新しい品目が複数あれば、最初の1つだけ作って、残りはそれを使う。
+- 新しい品目のカテゴリが世帯になければ、404 `itemNotFound`（`stockErrorSchema` にカテゴリの項目がないため。契約は変えていない）。
+- 消費は、反映前の在庫だけを見る。同じ反映で補充した個数は消費に使えない（「買ってすぐ1本飲んだ」は、在庫が足りなければ `insufficient_stock` になり、確認画面で消費を外すか個数を直す）。
+- リスト追加の個数が `null` のとき、`listQuantity` に渡す個数は反映後の個数（反映前 − 消費 + 補充）。使い切った必需品なら最低数がそのまま入る。上限は 999。
+- 同じ `requestId` の再送は、イベントがあるかどうかを最初の読み取りと同じ batch で確かめ、あれば何も書かずに今の個数を返す（`duplicate`）。同時に同じ `requestId` が来て一意制約に負けたときも同じ。再送の応答は、操作が指した品目（新しい品目は名前で引く）の今の個数。
+- `GET /api/ai-usage` は世帯ごとに、月初（Asia/Tokyo）以降の `kind` を問わない合計。
