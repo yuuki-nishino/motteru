@@ -94,16 +94,16 @@ p95 は、成功した呼び出しの時間を小さい順に並べた 95% の�
 <details><summary>replay 実行 1：6 件</summary>
 
 - text/example-2
-  - 期待：`restock example-natto x3`
+  - 期待：`「納豆を3パック買った」→ restock 納豆 x3`
   - 実際：`{"operations": [{"kind": "restock", "item": {"kind": "existing", "itemId": "example-natto"}, "quantity": 2, "expiresOn": "2026-12-27"}]}`
 - text/example-3
-  - 期待：`addToList new:ティッシュ`
+  - 期待：`「ティッシュを買い物リストに入れて」→ addToList new:ティッシュ`
   - 実際：`{"operations": [{"kind": "addToList", "item": {"kind": "existing", "itemId": "example-tissue"}, "quantity": null}]}`
 - text/example-4
-  - 期待：`consume example-tofu x1 / consume example-bread x2`
+  - 期待：`「豆腐を1丁食べた。食パンを2枚使った」→ consume 豆腐 x1 / consume 食パン x2`
   - 実際：`{"operations": [{"kind": "consume", "item": {"kind": "existing", "itemId": "example-tofu"}, "amount": {"quantity": 1}}]}`
 - receipt/example
-  - 期待：`example-milk x1 / example-egg x1 / new:ブロッコリー x2`
+  - 期待：`牛乳 x1 / 卵 x1 / new:ブロッコリー x2`
   - 実際：`{"lines": [{"receiptName": "おいしい牛乳 1000ml", "item": {"kind": "existing", "itemId": "example-milk"}, "quantity": 1}, {"receiptName": "おいしい牛乳 1000ml", "item": {"kind": "existing", "itemId": "example-milk"}, "quantity": 1}, {"receiptName": "卵 Lサイズ 10個", "item": {"kind": "existing", "itemId": "example-egg"}, "quantity": 1}]}`
 - expiry/2
   - 期待：`卵（生鮮食品）購入 2026-12-17 → 2026-12-31`
@@ -117,16 +117,16 @@ p95 は、成功した呼び出しの時間を小さい順に並べた 95% の�
 <details><summary>replay 実行 2：6 件</summary>
 
 - text/example-2
-  - 期待：`restock example-natto x3`
+  - 期待：`「納豆を3パック買った」→ restock 納豆 x3`
   - 実際：`{"operations": [{"kind": "restock", "item": {"kind": "existing", "itemId": "example-natto"}, "quantity": 2, "expiresOn": "2026-12-27"}]}`
 - text/example-3
-  - 期待：`addToList new:ティッシュ`
+  - 期待：`「ティッシュを買い物リストに入れて」→ addToList new:ティッシュ`
   - 実際：`{"operations": [{"kind": "addToList", "item": {"kind": "existing", "itemId": "example-tissue"}, "quantity": null}]}`
 - text/example-4
-  - 期待：`consume example-tofu x1 / consume example-bread x2`
+  - 期待：`「豆腐を1丁食べた。食パンを2枚使った」→ consume 豆腐 x1 / consume 食パン x2`
   - 実際：`{"operations": [{"kind": "consume", "item": {"kind": "existing", "itemId": "example-tofu"}, "amount": {"quantity": 1}}]}`
 - receipt/example
-  - 期待：`example-milk x1 / example-egg x1 / new:ブロッコリー x2`
+  - 期待：`牛乳 x1 / 卵 x1 / new:ブロッコリー x2`
   - 実際：`{"lines": [{"receiptName": "おいしい牛乳 1000ml", "item": {"kind": "existing", "itemId": "example-milk"}, "quantity": 1}, {"receiptName": "おいしい牛乳 1000ml", "item": {"kind": "existing", "itemId": "example-milk"}, "quantity": 1}, {"receiptName": "卵 Lサイズ 10個", "item": {"kind": "existing", "itemId": "example-egg"}, "quantity": 1}]}`
 - expiry/2
   - 期待：`卵（生鮮食品）購入 2026-12-17 → 2026-12-31`
@@ -156,13 +156,13 @@ p95 は、成功した呼び出しの時間を小さい順に並べた 95% の�
 <details><summary>replay → replay-strong（フォールバック） 実行 1：4 件</summary>
 
 - text/example-2
-  - 期待：`restock example-natto x3`
+  - 期待：`「納豆を3パック買った」→ restock 納豆 x3`
   - 実際：`{"operations": [{"kind": "restock", "item": {"kind": "existing", "itemId": "example-natto"}, "quantity": 2, "expiresOn": "2026-12-27"}]}`
 - text/example-4
-  - 期待：`consume example-tofu x1 / consume example-bread x2`
+  - 期待：`「豆腐を1丁食べた。食パンを2枚使った」→ consume 豆腐 x1 / consume 食パン x2`
   - 実際：`{"operations": [{"kind": "consume", "item": {"kind": "existing", "itemId": "example-tofu"}, "amount": {"quantity": 1}}]}`
 - receipt/example
-  - 期待：`example-milk x1 / example-egg x1 / new:ブロッコリー x2`
+  - 期待：`牛乳 x1 / 卵 x1 / new:ブロッコリー x2`
   - 実際：`{"lines": [{"receiptName": "おいしい牛乳 1000ml", "item": {"kind": "existing", "itemId": "example-milk"}, "quantity": 1}, {"receiptName": "おいしい牛乳 1000ml", "item": {"kind": "existing", "itemId": "example-milk"}, "quantity": 1}, {"receiptName": "卵 Lサイズ 10個", "item": {"kind": "existing", "itemId": "example-egg"}, "quantity": 1}]}`
 - expiry/2
   - 期待：`卵（生鮮食品）購入 2026-12-17 → 2026-12-31`
@@ -173,13 +173,13 @@ p95 は、成功した呼び出しの時間を小さい順に並べた 95% の�
 <details><summary>replay → replay-strong（フォールバック） 実行 2：4 件</summary>
 
 - text/example-2
-  - 期待：`restock example-natto x3`
+  - 期待：`「納豆を3パック買った」→ restock 納豆 x3`
   - 実際：`{"operations": [{"kind": "restock", "item": {"kind": "existing", "itemId": "example-natto"}, "quantity": 2, "expiresOn": "2026-12-27"}]}`
 - text/example-4
-  - 期待：`consume example-tofu x1 / consume example-bread x2`
+  - 期待：`「豆腐を1丁食べた。食パンを2枚使った」→ consume 豆腐 x1 / consume 食パン x2`
   - 実際：`{"operations": [{"kind": "consume", "item": {"kind": "existing", "itemId": "example-tofu"}, "amount": {"quantity": 1}}]}`
 - receipt/example
-  - 期待：`example-milk x1 / example-egg x1 / new:ブロッコリー x2`
+  - 期待：`牛乳 x1 / 卵 x1 / new:ブロッコリー x2`
   - 実際：`{"lines": [{"receiptName": "おいしい牛乳 1000ml", "item": {"kind": "existing", "itemId": "example-milk"}, "quantity": 1}, {"receiptName": "おいしい牛乳 1000ml", "item": {"kind": "existing", "itemId": "example-milk"}, "quantity": 1}, {"receiptName": "卵 Lサイズ 10個", "item": {"kind": "existing", "itemId": "example-egg"}, "quantity": 1}]}`
 - expiry/2
   - 期待：`卵（生鮮食品）購入 2026-12-17 → 2026-12-31`

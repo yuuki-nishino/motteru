@@ -29,7 +29,7 @@ eval/
     receipts/<名前>.json レシートの期待。画像は同じ場所に置く（.gitignore）
     expiry.jsonl         期限のケース
   recordings/            replay の応答。<suite>.<ケースの id>.json、replay-strong は .strong.json
-  reports/               <日付>.md。example-replay.md は replay で流した例
+  reports/               <日付>-<時分秒>.md（東京の時刻。同じ名前があれば書かない）。example-replay.md は replay で流した例
 ```
 
 リポジトリは公開なので、本物のデータ（`items.json`、`expiry.jsonl`、`text/` と `receipts/` の example 以外、`reports/` の example 以外）は `.gitignore` に入れてある。レポートは失敗したケースの文を載せるので、これも公開しない。コミットするのは example だけ。
@@ -142,7 +142,7 @@ API キーは環境変数で渡す。キーのないモデルはスキップし�
 | OpenAI | `OPENAI_API_KEY` |
 | Google | `GEMINI_API_KEY` |
 
-レポートは `eval/reports/<日付>.md`。D2 の表、ばらつき、レシートの再現率と適合率、期限の (a) と (b) の比較、p95、単価、費用の計算式と前提、間違えたケース（折りたたみ）が入る。
+レポートは `eval/reports/<日付>-<時分秒>.md`。D2 の表、ばらつき、レシートの再現率と適合率、期限の (a) と (b) の比較、p95、単価、費用の計算式と前提、間違えたケース（折りたたみ）が入る。
 
 ### フォールバックのチェーン
 
@@ -179,7 +179,7 @@ API キーは環境変数で渡す。キーのないモデルはスキップし�
 
 ```sh
 npm run eval -- --models replay+replay-strong --example
-mv eval/reports/<今日の日付>.md eval/reports/example-replay.md
+mv eval/reports/<日付>-<時分秒>.md eval/reports/example-replay.md
 ```
 
 ## 品目マスタの書き出し

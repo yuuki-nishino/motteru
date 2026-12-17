@@ -110,7 +110,12 @@ const dataset = await loadDataset({ useExample: values.example })
 const knownItemIds: ReadonlySet<string> = new Set(dataset.master.map((item) => item.id))
 const today = todayInTokyo(new Date())
 
-const refText = (ref: ItemRef): string => (ref.kind === 'existing' ? ref.itemId : `new:${ref.name}`)
+// 失敗の一覧は人が読むので、UUID を品目名に置き換えて出す。
+const itemNames = new Map(dataset.master.map((item) => [item.id, item.name]))
+const refText = (ref: ItemRef): string =>
+	ref.kind === 'existing' ? (itemNames.get(ref.itemId) ?? `不明な id ${ref.itemId}`) : `new:${ref.name}`
+const withNames = (raw: string): string =>
+	raw.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, (id) => itemNames.get(id) ?? id)
 
 const describeOperation = (op: Operation): string => {
 	switch (op.kind) {
@@ -148,7 +153,7 @@ async function runText(model: Model, cases: readonly TextCase[], run: RunResult)
 		run.text.push(score)
 		run.calls.push(record)
 		if (record.ok && score.matched < score.union) {
-			run.failures.push({ suite: 'text', caseId: c.id, expected: c.expected.operations.map(describeOperation).join(' / '), got: raw })
+			run.failures.push({ suite: 'text', caseId: c.id, expected: `「${c.text}」→ ${c.expected.operations.map(describeOperation).join(' / ') || '操作なし'}`, got: withNames(raw) })
 		}
 	}
 }
@@ -166,7 +171,7 @@ async function runReceipts(model: Model, cases: Dataset['receipts'], run: RunRes
 		run.calls.push(record)
 		if (record.ok && (score.matched < score.expected || score.matched < score.precisionBase)) {
 			const expected = c.expected.map((l) => `${refText(l.item)} x${l.quantity}`).join(' / ')
-			run.failures.push({ suite: 'receipt', caseId: c.name, expected, got: raw })
+			run.failures.push({ suite: 'receipt', caseId: c.name, expected, got: withNames(raw) })
 		}
 	}
 }
@@ -249,6 +254,8 @@ const report = renderReport({
 })
 
 await mkdir(reportsDir, { recursive: true })
-const file = path.join(reportsDir, `${today}.md`)
-await writeFile(file, report)
+// 同じ日に何度流しても前のレポートを消さないよう、東京の時刻まで名前に入れ、既にあれば書かない。
+const clock = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(11, 19).replaceAll(':', '')
+const file = path.join(reportsDir, `${today}-${clock}.md`)
+await writeFile(file, report, { flag: 'wx' })
 console.log(`レポートを ${path.relative(process.cwd(), file)} に書いた`)
