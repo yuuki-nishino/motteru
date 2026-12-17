@@ -1,4 +1,8 @@
-import type { Model } from './models'
+import { type Model, fallbackLabel } from './models'
+import { fallbackRates } from './chain'
+import type { CallRecord, Failure, RunResult, Suite } from './run-types'
+
+export type { CallRecord, Failure, RunResult, Suite } from './run-types'
 import {
 	DAYS_PER_MONTH,
 	expiryRate,
@@ -20,30 +24,9 @@ import {
 	type TextScore,
 } from './score'
 
-export type Suite = 'text' | 'receipt' | 'expiry'
-
-export type CallRecord = {
-	suite: Suite
-	caseId: string
-	ok: boolean
-	error?: string
-	inputTokens: number
-	outputTokens: number
-	ms: number
-	costUsd: number
-}
-
-export type Failure = { suite: Suite; caseId: string; expected: string; got: string }
-
-export type RunResult = {
-	text: TextScore[]
-	receipt: ReceiptScore[]
-	expiry: ExpiryScore[]
-	calls: CallRecord[]
-	failures: Failure[]
-}
-
 export type ModelResult = { model: Model; runs: RunResult[]; notes: string[] }
+
+export type ChainResult = { id: string; primary: Model; secondary: Model; runs: RunResult[] }
 
 export type SkippedModel = { id: string; reason: string }
 
@@ -52,6 +35,7 @@ export type ReportInput = {
 	suites: readonly Suite[]
 	runsPerModel: number
 	results: readonly ModelResult[]
+	chains: readonly ChainResult[]
 	skipped: readonly SkippedModel[]
 	table: { rate: number | null; failures: Failure[]; count: number }
 	data: { masterFile: string; textCases: number; receiptCases: number; expiryCases: number; usingExample: boolean }
@@ -113,7 +97,7 @@ export type ModelSummary = {
 	p95: Record<Suite, number | null>
 }
 
-export function summarize(result: ModelResult): ModelSummary {
+export function summarize(result: { runs: readonly RunResult[] }): ModelSummary {
 	const perRun = result.runs.map(metricsOf)
 	const pick = (key: keyof Metrics) => perRun.map((m) => m[key])
 	const calls = result.runs.flatMap((run) => run.calls).filter((call) => call.ok)
@@ -150,7 +134,11 @@ export function summarize(result: ModelResult): ModelSummary {
 const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value)
 
 export function renderReport(input: ReportInput): string {
-	const summaries = input.results.map((result) => ({ result, summary: summarize(result) }))
+	const chainRows = input.chains.map((chain) => ({ id: fallbackLabel({ primary: chain.primary.id, secondary: chain.secondary.id }), runs: chain.runs, fallback: fallbackRates(chain.runs) }))
+	const summaries = [
+		...input.results.map((result) => ({ id: result.model.id, runs: result.runs, fallback: null })),
+		...chainRows,
+	].map((row) => ({ row, summary: summarize(row) }))
 	const out: string[] = []
 
 	out.push(`# AI の評価 ${input.date}`, '')
@@ -167,14 +155,15 @@ export function renderReport(input: ReportInput): string {
 	out.push('## D2 の表', '')
 	out.push(
 		table(
-			['モデル', '操作の正解率', '名寄せの正解率', '期限 ±2日の率', '1回の費用', '月の費用の見積もり'],
-			summaries.map(({ result, summary }) => [
-				result.model.id,
+			['モデル', '操作の正解率', '名寄せの正解率', '期限 ±2日の率', '1回の費用', '月の費用の見積もり', 'フォールバック率'],
+			summaries.map(({ row, summary }) => [
+				row.id,
 				percent(summary.operation),
 				percent(summary.name),
 				percent(summary.expiry),
 				yen(summary.textCallUsd),
 				`${yen(summary.monthlyUsd)}${summary.receiptMissing ? '（レシートを含まない）' : ''}`,
+				percent(row.fallback?.all ?? null),
 			]),
 		),
 		'',
@@ -182,6 +171,7 @@ export function renderReport(input: ReportInput): string {
 	out.push(
 		`- 正解率は、${input.runsPerModel} 回の実行の平均。操作の正解率と名寄せの正解率は文章、期限の率は期限だけを聞いた結果。名寄せの正解率には文章とレシートの両方を入れている。`,
 		'- 1回の費用は、文章1回あたりの平均（円）。',
+		'- フォールバック率は、チェーンの行だけ。primary の応答が使えず secondary に替えた呼び出しの割合（文章、レシート、期限の全部）。チェーンの費用には、替えた呼び出しの primary と secondary の両方を入れてある。',
 		'',
 	)
 
@@ -189,8 +179,8 @@ export function renderReport(input: ReportInput): string {
 	out.push(
 		table(
 			['モデル', '実行回数', '操作の正解率の幅', '名寄せの正解率の幅', '期限 ±2日の率の幅'],
-			summaries.map(({ result, summary }) => [
-				result.model.id,
+			summaries.map(({ row, summary }) => [
+				row.id,
 				String(summary.spreads.runs),
 				points(summary.spreads.operation),
 				points(summary.spreads.name),
@@ -206,7 +196,7 @@ export function renderReport(input: ReportInput): string {
 	out.push(
 		table(
 			['モデル', '品目の再現率', '品目の適合率'],
-			summaries.map(({ result, summary }) => [result.model.id, percent(summary.recall), percent(summary.precision)]),
+			summaries.map(({ row, summary }) => [row.id, percent(summary.recall), percent(summary.precision)]),
 		),
 		'',
 		'再現率は、期待の行のうち（品目の指し方、個数）が合った割合。適合率は、答えの行のうち合った割合。',
@@ -219,7 +209,7 @@ export function renderReport(input: ReportInput): string {
 			['やり方', '±2日の率', '1回の費用'],
 			[
 				['(a) 目安日数の表（AI なし）', percent(input.table.rate), yen(0)],
-				...summaries.map(({ result, summary }) => [`(b) ${result.model.id}`, percent(summary.expiry), yen(summary.expiryCallUsd)]),
+				...summaries.map(({ row, summary }) => [`(b) ${row.id}`, percent(summary.expiry), yen(summary.expiryCallUsd)]),
 			],
 		),
 		'',
@@ -231,8 +221,8 @@ export function renderReport(input: ReportInput): string {
 	out.push(
 		table(
 			['モデル', '文章', 'レシート', '期限'],
-			summaries.map(({ result, summary }) => [
-				result.model.id,
+			summaries.map(({ row, summary }) => [
+				row.id,
 				seconds(summary.p95.text),
 				seconds(summary.p95.receipt),
 				seconds(summary.p95.expiry),
@@ -242,6 +232,20 @@ export function renderReport(input: ReportInput): string {
 		'p95 は、成功した呼び出しの時間を小さい順に並べた 95% の位置（nearest-rank）。呼び出しが 20 回に満たないと、最も遅い1回に近い値になる。',
 		'',
 	)
+
+	if (chainRows.length > 0) {
+		out.push('## フォールバック', '')
+		out.push(
+			table(
+				['チェーン', '文章', 'レシート', '期限', '全体'],
+				chainRows.map((row) => [row.id, percent(row.fallback.text), percent(row.fallback.receipt), percent(row.fallback.expiry), percent(row.fallback.all)]),
+			),
+			'',
+			'割合は、primary の呼び出しのうち secondary に替えた分。替える条件は、応答が（呼び出しの失敗を含めて）スキーマに合わない、または文章とレシートで既存の品目の itemId が品目マスタにない（new は見ない）。',
+			'チェーンの結果は、primary と secondary を同じ回数ずつ流した結果から組み立てた。追加の API 呼び出しはしていない。替えた呼び出しは、同じ回の secondary の応答と採点を使い、費用、時間、トークンは primary と secondary を足す。',
+			'',
+		)
+	}
 
 	out.push('## モデルと単価', '')
 	out.push(
@@ -270,8 +274,8 @@ export function renderReport(input: ReportInput): string {
 		'',
 	)
 
-	const failureBlocks = summaries.flatMap(({ result }) =>
-		result.runs.map((run, index) => ({ id: result.model.id, run: index + 1, failures: run.failures, calls: run.calls })),
+	const failureBlocks = summaries.flatMap(({ row }) =>
+		row.runs.map((run, index) => ({ id: row.id, run: index + 1, failures: run.failures, calls: run.calls })),
 	)
 	out.push('## 間違えたケース', '')
 	out.push(`<details><summary>(a) 目安日数の表：${input.table.failures.length} 件</summary>`, '')

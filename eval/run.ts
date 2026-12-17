@@ -5,13 +5,15 @@ import { parseArgs } from 'node:util'
 import { todayInTokyo } from '../src/shared/stock'
 import { type Dataset, loadDataset, readReceiptImage } from './dataset'
 import { estimateExpiry } from './expiry-table'
-import { apiKeyFor, findModel, MODELS, type Model } from './models'
+import { deriveChain } from './chain'
+import { apiKeyFor, FALLBACKS, fallbackLabel, findFallback, findModel, MODELS, type Model } from './models'
 import { evalDir, reportsDir } from './paths'
 import { expiryPrompt, type Prompt, receiptPrompt, textPrompt } from './prompts'
 import { call } from './providers'
 import {
 	type CallRecord,
 	type Failure,
+	type ChainResult,
 	type ModelResult,
 	renderReport,
 	type RunResult,
@@ -22,6 +24,8 @@ import {
 	callCostUsd,
 	expiryRate,
 	type ExpiryScore,
+	type FallbackSuite,
+	needsFallback,
 	type ReceiptScore,
 	scoreExpiry,
 	scoreExpiryDate,
@@ -38,7 +42,8 @@ if (existsSync(envFile)) process.loadEnvFile(envFile)
 
 const USAGE = `使い方: npm run eval -- [--models a,b] [--runs 2] [--suite text,receipt,expiry] [--example]
 
-  --models   使うモデルの id（eval/models.ts）。省略すると replay 以外の全部。API キーのないモデルはスキップする
+  --models   使うモデルの id（eval/models.ts）。省略すると replay 以外の全部。API キーのないモデルはスキップする。
+             フォールバックのチェーンの id（gpt-6-luna+gpt-6.1-terra など）も書ける。その2つのモデルを流して、チェーンの行も出す
   --runs     モデルごとの実行回数。既定 2
   --suite    text、receipt、expiry のうち流すもの。既定は全部
   --example  自分のデータがあっても example のデータを使う
@@ -75,9 +80,20 @@ const unknownSuite = suites.find((s): s is string => !SUITES.includes(s as Suite
 if (unknownSuite || suites.length === 0) fail(`--suite は ${SUITES.join('、')} のどれか: ${unknownSuite ?? ''}`)
 const selectedSuites = suites as Suite[]
 
-const requested: Model[] = values.models
-	? values.models.split(',').map((id) => findModel(id.trim()) ?? fail(`知らないモデル: ${id}（eval/models.ts にある id を使う）`))
-	: MODELS.filter((m) => m.vendor !== 'replay')
+const modelOrFail = (id: string): Model => findModel(id) ?? fail(`知らないモデル: ${id}（eval/models.ts にある id を使う）`)
+
+const asked = values.models ? values.models.split(',').map((id) => id.trim()) : null
+const requested: Model[] = [
+	...new Map(
+		(asked
+			? asked.flatMap((id) => {
+					const chain = findFallback(id)
+					return chain ? [chain.primary, chain.secondary].map(modelOrFail) : [modelOrFail(id)]
+				})
+			: MODELS.filter((m) => m.vendor !== 'replay')
+		).map((model) => [model.id, model]),
+	).values(),
+]
 
 const skipped: SkippedModel[] = []
 const runnable = requested.filter((model) => {
@@ -91,6 +107,7 @@ if (runnable.length === 0) {
 }
 
 const dataset = await loadDataset({ useExample: values.example })
+const knownItemIds: ReadonlySet<string> = new Set(dataset.master.map((item) => item.id))
 const today = todayInTokyo(new Date())
 
 const refText = (ref: ItemRef): string => (ref.kind === 'existing' ? ref.itemId : `new:${ref.name}`)
@@ -108,7 +125,7 @@ const describeOperation = (op: Operation): string => {
 
 type Attempt = { raw: string; record: CallRecord }
 
-async function attempt(model: Model, suite: Suite, caseId: string, prompt: Prompt, image?: { base64: string; mime: string }): Promise<Attempt> {
+async function attempt(model: Model, suite: FallbackSuite, caseId: string, prompt: Prompt, image?: { base64: string; mime: string }): Promise<Attempt> {
 	try {
 		const result = await call(model, {
 			caseId: `${suite}.${caseId}`,
@@ -117,10 +134,10 @@ async function attempt(model: Model, suite: Suite, caseId: string, prompt: Promp
 			...(image ? { imageBase64: image.base64, mime: image.mime } : {}),
 		})
 		const costUsd = callCostUsd(model, result.inputTokens, result.outputTokens)
-		return { raw: result.text, record: { suite, caseId, ok: true, inputTokens: result.inputTokens, outputTokens: result.outputTokens, ms: result.ms, costUsd } }
+		return { raw: result.text, record: { suite, caseId, ok: true, inputTokens: result.inputTokens, outputTokens: result.outputTokens, ms: result.ms, costUsd, fallback: needsFallback(suite, result.text, knownItemIds) } }
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error)
-		return { raw: '', record: { suite, caseId, ok: false, error: message.slice(0, 200), inputTokens: 0, outputTokens: 0, ms: 0, costUsd: 0 } }
+		return { raw: '', record: { suite, caseId, ok: false, error: message.slice(0, 200), inputTokens: 0, outputTokens: 0, ms: 0, costUsd: 0, fallback: true } }
 	}
 }
 
@@ -186,6 +203,25 @@ for (const model of runnable) {
 	results.push(result)
 }
 
+function buildChains(): ChainResult[] {
+	const chains: ChainResult[] = []
+	const ran = (id: string) => results.find((r) => r.model.id === id)
+	for (const fallback of FALLBACKS) {
+		const primary = ran(fallback.primary)
+		const secondary = ran(fallback.secondary)
+		const wanted = requested.some((m) => m.id === fallback.primary || m.id === fallback.secondary)
+		if (primary && secondary) {
+			chains.push(deriveChain(fallback.id, primary, secondary))
+		} else if (wanted) {
+			const missing = [fallback.primary, fallback.secondary].filter((id) => !ran(id))
+			skipped.push({ id: fallbackLabel(fallback), reason: `${missing.join('、')} を流していないので、チェーンは組めない` })
+		}
+	}
+	return chains
+}
+
+const chains = buildChains()
+
 const tableScores = dataset.expiry.map((c) => ({
 	correct: scoreExpiryDate(c.expectedExpiresOn, estimateExpiry({ name: c.itemName, categoryName: c.categoryName }, c.purchasedOn)),
 }))
@@ -200,6 +236,7 @@ const report = renderReport({
 	suites: selectedSuites,
 	runsPerModel,
 	results,
+	chains,
 	skipped,
 	table: { rate: expiryRate(tableScores), failures: tableFailures, count: dataset.expiry.length },
 	data: {
