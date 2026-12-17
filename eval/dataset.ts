@@ -53,32 +53,31 @@ async function readJsonl<T>(file: string, schema: z.ZodType<T>): Promise<T[]> {
 	})
 }
 
-// 自分のデータがあれば、example は使わない。useExample で example だけに固定する。
+// 自分の品目マスタを使うときは自分のデータだけ、example のマスタを使うときは example だけを読む。混ぜない。
 async function listFiles(dir: string, extension: string, useExample: boolean): Promise<string[]> {
 	const names = (await readdir(dir).catch(() => [])).filter((name) => name.endsWith(extension)).sort()
-	const own = names.filter((name) => !isExample(name))
-	const chosen = useExample || own.length === 0 ? names.filter(isExample) : own
-	return chosen.map((name) => path.join(dir, name))
+	return names.filter((name) => isExample(name) === useExample).map((name) => path.join(dir, name))
 }
 
 export async function loadDataset(options: { useExample: boolean }): Promise<Dataset> {
 	const ownMaster = path.join(dataDir, 'items.json')
 	const masterFile = !options.useExample && (await exists(ownMaster)) ? ownMaster : path.join(dataDir, 'items.example.json')
 	const master = await readJson(masterFile, itemMasterSchema)
+	const useExample = masterFile !== ownMaster
 
-	const text = (await Promise.all((await listFiles(path.join(dataDir, 'text'), '.jsonl', options.useExample)).map((f) => readJsonl(f, textCaseSchema)))).flat()
+	const text = (await Promise.all((await listFiles(path.join(dataDir, 'text'), '.jsonl', useExample)).map((f) => readJsonl(f, textCaseSchema)))).flat()
 
 	const receiptDir = path.join(dataDir, 'receipts')
 	const receipts = await Promise.all(
-		(await listFiles(receiptDir, '.json', options.useExample)).map(async (file) => {
+		(await listFiles(receiptDir, '.json', useExample)).map(async (file) => {
 			const parsed = await readJson(file, receiptCaseFileSchema)
 			return { ...parsed, name: path.basename(file, '.json'), imagePath: path.join(receiptDir, parsed.image) }
 		}),
 	)
 
 	const ownExpiry = path.join(dataDir, 'expiry.jsonl')
-	const expiryFile = !options.useExample && (await exists(ownExpiry)) ? ownExpiry : path.join(dataDir, 'expiry.example.jsonl')
-	const expiry = await readJsonl(expiryFile, expiryCaseSchema)
+	const expiryFile = useExample ? path.join(dataDir, 'expiry.example.jsonl') : ownExpiry
+	const expiry = useExample || (await exists(expiryFile)) ? await readJsonl(expiryFile, expiryCaseSchema) : []
 
 	const known = new Set(master.map((item) => item.id))
 	const unknown = [
@@ -92,7 +91,7 @@ export async function loadDataset(options: { useExample: boolean }): Promise<Dat
 		)
 	}
 
-	return { master, masterFile: path.relative(dataDir, masterFile), text, receipts, expiry, usingExample: isExample(masterFile) }
+	return { master, masterFile: path.relative(dataDir, masterFile), text, receipts, expiry, usingExample: useExample }
 }
 
 const MIME_BY_EXTENSION: Record<string, string> = {

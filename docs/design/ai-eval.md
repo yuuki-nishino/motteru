@@ -21,16 +21,18 @@ eval/
   export-items.ts        自宅の品目を D1 から書き出す
   paths.ts               eval 以下のディレクトリ
   data/
-    items.json           品目マスタ（自分の書き出し）。なければ items.example.json
+    items.json           品目マスタ（自分の書き出し）。なければ example のデータだけで流す
     items.example.json   例。15品目
     text/*.jsonl         文章のケース。example.jsonl は例
     receipts/<名前>.json レシートの期待。画像は同じ場所に置く（.gitignore）
-    expiry.jsonl         期限のケース。なければ expiry.example.jsonl
+    expiry.jsonl         期限のケース
   recordings/            replay の応答。<suite>.<ケースの id>.json
   reports/               <日付>.md。example-replay.md は replay で流した例
 ```
 
 リポジトリは公開なので、本物のデータ（`items.json`、`expiry.jsonl`、`text/` と `receipts/` の example 以外、`reports/` の example 以外）は `.gitignore` に入れてある。レポートは失敗したケースの文を載せるので、これも公開しない。コミットするのは example だけ。
+
+自分の `items.json` があれば自分のデータだけを、なければ（または `--example` を付けたら）example だけを読む。自分のデータと example は1つのレポートに混ぜない。自分のデータがない種類（たとえばレシート）は0件として扱う。
 
 読み込むときに、文例とレシートの期待値が指す既存の品目 ID がすべて品目マスタにあるかを確かめ、なければ止める。自分の `items.json` と example の文例が混ざったときや、品目マスタから消した品目を文例が指しているときに気づくため。
 
