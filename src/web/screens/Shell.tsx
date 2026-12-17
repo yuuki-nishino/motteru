@@ -89,7 +89,7 @@ export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 				) : current.path === '/' ? (
 					<Home go={go} />
 				) : (
-					<Shopping />
+					<Shopping householdId={household.id} />
 				)}
 			</main>
 			{tabBar}

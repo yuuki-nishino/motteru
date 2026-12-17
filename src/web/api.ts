@@ -131,6 +131,9 @@ export const createItem = (request: ItemRequest) => sendJson('POST', '/api/items
 export const updateItem = (id: string, request: ItemRequest) =>
 	sendJson('PUT', `/api/items/${id}`, itemSchema, request)
 
+export const changeItemStore = (id: string, usualStoreId: string | null) =>
+	sendJson('PUT', `/api/items/${id}/store`, itemSchema, { usualStoreId })
+
 export const archiveItem = (id: string) => sendNoContent('DELETE', `/api/items/${id}`)
 
 export const createCategory = (name: string) => sendJson('POST', '/api/categories', categorySchema, { name })

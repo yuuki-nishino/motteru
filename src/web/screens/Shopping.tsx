@@ -1,61 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ShoppingEntryDto, ShoppingResponse } from '../../shared/api'
-import { NO_STORE_LABEL, groupByStore } from '../../shared/shopping'
-import { fetchShopping, removeFromShopping } from '../api'
+import type { ShoppingEntryDto, ShoppingResponse, StoreDto } from '../../shared/api'
+import type { StoreId } from '../../shared/ids'
+import { NO_STORE_LABEL } from '../../shared/shopping'
+import { changeItemStore, createStore, fetchShopping, removeFromShopping } from '../api'
 import { FAILED_MESSAGE } from '../format'
 import { ShoppingCheck } from './ShoppingCheck'
+import { ShoppingRow } from './ShoppingRow'
+import { StoreView } from './StoreView'
 
 type View = 'store' | 'all'
 
-function Row({
-	entry,
-	busy,
-	onCheck,
-	onRemove,
-}: {
-	entry: ShoppingEntryDto
-	busy: boolean
-	onCheck: () => void
-	onRemove: () => void
-}) {
-	const bought = entry.state === 'bought'
-	return (
-		<li className={`row shop-row${bought ? ' bought' : ''}`}>
-			{bought ? (
-				<span className="chk-btn">
-					<span className="box on">
-						<svg className="chk" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-							<path d="M5 12l5 5 9-10" />
-						</svg>
-					</span>
-				</span>
-			) : (
-				<button className="chk-btn" type="button" aria-label={`${entry.name}を買った`} disabled={busy} onClick={onCheck}>
-					<span className="box" />
-				</button>
-			)}
-			<span className="nm">
-				<span className={bought ? 'done' : undefined}>{entry.name}</span>
-				<span className="sub">
-					{bought
-						? '補充済み'
-						: `残り${entry.itemQuantity}${entry.unit}${entry.minQuantity !== null ? '・必需品' : ''}`}
-				</span>
-			</span>
-			<span className={`cnt${bought ? ' done' : ''}`}>
-				{entry.quantity}
-				{entry.unit}
-			</span>
-			{!bought && (
-				<button className="lnk" type="button" aria-label={`${entry.name}を外す`} disabled={busy} onClick={onRemove}>
-					外す
-				</button>
-			)}
-		</li>
-	)
-}
-
-export function Shopping() {
+export function Shopping({ householdId }: { householdId: string }) {
 	const [data, setData] = useState<ShoppingResponse | null>(null)
 	const [failed, setFailed] = useState(false)
 	const [view, setView] = useState<View>('store')
@@ -97,6 +52,33 @@ export function Shopping() {
 		})
 	}
 
+	async function moveItem(entry: ShoppingEntryDto, storeId: StoreId | null) {
+		if (entry.storeId === storeId) return
+		const setStore = (to: StoreId | null) =>
+			setData((current) =>
+				current && {
+					...current,
+					entries: current.entries.map((e) => (e.itemId === entry.itemId ? { ...e, storeId: to } : e)),
+				},
+			)
+		latestLoad.current++
+		setNotice(null)
+		setStore(storeId)
+		try {
+			await changeItemStore(entry.itemId, storeId)
+		} catch {
+			setStore(entry.storeId)
+			setNotice(FAILED_MESSAGE)
+		}
+		await load()
+	}
+
+	async function addStore(name: string): Promise<StoreDto> {
+		const created = await createStore(name)
+		setData((current) => current && { ...current, stores: [...current.stores, created] })
+		return created
+	}
+
 	if (failed && !data) {
 		return (
 			<div className="card empty">
@@ -114,7 +96,7 @@ export function Shopping() {
 	const rows = (entries: ShoppingEntryDto[]) => (
 		<ul className="card list shopping">
 			{entries.map((entry) => (
-				<Row
+				<ShoppingRow
 					key={entry.id}
 					entry={entry}
 					busy={pending.has(entry.id)}
@@ -136,7 +118,7 @@ export function Shopping() {
 				</button>
 			</div>
 			{notice && (
-				<p className="error" role="alert">
+				<p className="error notice" role="alert">
 					{notice}
 				</p>
 			)}
@@ -145,19 +127,19 @@ export function Shopping() {
 					最新の状態を読み込めませんでした。
 				</p>
 			)}
-			{data.entries.length === 0 ? (
-				<div className="card empty">買い物リストは空です。ホームや在庫から追加できます。</div>
-			) : view === 'store' ? (
-				groupByStore(data.entries, data.stores).map((group) => (
-					<section className="sec" key={group.storeId ?? NO_STORE_LABEL} aria-label={group.name}>
-						<h2>
-							<span>{group.name}</span>
-							<span>{group.entries.filter((entry) => entry.state === 'open').length}件</span>
-						</h2>
-						{rows(group.entries)}
-					</section>
-				))
-			) : (
+			{data.entries.length === 0 && <div className="card empty">買い物リストは空です。ホームや在庫から追加できます。</div>}
+			{view === 'store' ? (
+				<StoreView
+					householdId={householdId}
+					entries={data.entries}
+					stores={data.stores}
+					pending={pending}
+					onCheck={setChecking}
+					onRemove={remove}
+					onMove={moveItem}
+					onAddStore={addStore}
+				/>
+			) : data.entries.length > 0 && (
 				<section className="sec" aria-label="まとめて">
 					<h2>
 						<span>すべて</span>
