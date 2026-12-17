@@ -116,6 +116,8 @@ AI の応答は、まず JSON を取り出して（前置きやコードブロ�
 
 ## 流し方
 
+API キーは `eval/.env` に `OPENAI_API_KEY=...` の形で書く（`.gitignore` 済み）。シェルの環境変数に同じ名前があれば、そちらが勝つ。
+
 ```sh
 npm run eval -- --models replay --example          # 例のデータと recordings で、API なしで通す
 npm run eval -- --models claude-haiku-5-5,gpt-6-luna --runs 2 --suite text,expiry

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
@@ -5,7 +6,7 @@ import { todayInTokyo } from '../src/shared/stock'
 import { type Dataset, loadDataset, readReceiptImage } from './dataset'
 import { estimateExpiry } from './expiry-table'
 import { apiKeyFor, findModel, MODELS, type Model } from './models'
-import { reportsDir } from './paths'
+import { evalDir, reportsDir } from './paths'
 import { expiryPrompt, type Prompt, receiptPrompt, textPrompt } from './prompts'
 import { call } from './providers'
 import {
@@ -30,6 +31,10 @@ import {
 } from './score'
 import type { ExpiryCase, TextCase } from './schemas'
 import type { ItemRef, Operation } from '../src/shared/proposal'
+
+// API キーは eval/.env に書く（.gitignore 済み）。シェルの環境変数があれば、そちらが勝つ。
+const envFile = path.join(evalDir, '.env')
+if (existsSync(envFile)) process.loadEnvFile(envFile)
 
 const USAGE = `使い方: npm run eval -- [--models a,b] [--runs 2] [--suite text,receipt,expiry] [--example]
 

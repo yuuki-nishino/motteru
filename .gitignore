@@ -16,3 +16,4 @@ eval/data/receipts/*
 !eval/data/receipts/example*
 eval/reports/*
 !eval/reports/example-*
+eval/.env
