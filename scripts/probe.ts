@@ -2,7 +2,7 @@ export {}
 const baseUrl = process.env.BASE_URL
 if (!baseUrl) throw new Error('BASE_URL is required')
 const RUNS = 20
-const ENDPOINTS = ['/api/me', '/api/household', '/api/inventory', '/api/home']
+const ENDPOINTS = ['/api/me', '/api/household', '/api/inventory', '/api/home', '/api/shopping']
 const SEED_ITEMS = 200
 const SEED_LOTS_PER_ITEM = (n: number) => (n < 100 ? 3 : 2)
 
@@ -30,6 +30,7 @@ async function sessionCookie(): Promise<string> {
 	})
 	await seedItems(cookie)
 	await seedLots(cookie)
+	await seedShopping(cookie)
 	seeded = true
 	return cookie
 }
@@ -62,6 +63,27 @@ async function seedLots(cookie: string) {
 		)
 	}
 	console.log(`seeded ${SEED_ITEMS} items with ${jobs.length} lots`)
+}
+
+async function seedShopping(cookie: string) {
+	const headers = jsonHeaders(cookie)
+	const inventory = (await (await fetch(`${baseUrl}/api/inventory`, { headers })).json()) as { items: { id: string }[] }
+	const listed = inventory.items.filter((_, n) => n % 6 === 0)
+	const res = await fetch(`${baseUrl}/api/shopping`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({ lines: listed.map((item) => ({ itemId: item.id, quantity: 2 })) }),
+	})
+	if (!res.ok) throw new Error(`seeding the shopping list returned ${res.status}`)
+	for (const item of listed.slice(0, 5)) {
+		const bought = await fetch(`${baseUrl}/api/stock/restock`, {
+			method: 'POST',
+			headers,
+			body: JSON.stringify({ requestId: crypto.randomUUID(), itemId: item.id, quantity: 1, expiresOn: null }),
+		})
+		if (!bought.ok) throw new Error(`restock for the bought entries returned ${bought.status}`)
+	}
+	console.log(`seeded ${listed.length} shopping entries, ${Math.min(5, listed.length)} of them bought`)
 }
 
 async function seedItems(cookie: string) {

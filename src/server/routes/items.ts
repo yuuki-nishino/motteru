@@ -1,7 +1,7 @@
 import { itemIdSchema } from '../../shared/ids'
-import { itemRequestSchema } from '../../shared/api'
+import { itemRequestSchema, itemStoreRequestSchema } from '../../shared/api'
 import type { HouseholdScope } from '../auth/scope'
-import { archiveItem, createItem, updateItem, type ItemWriteResult } from '../commands/items'
+import { archiveItem, changeItemStore, createItem, updateItem, type ItemWriteResult } from '../commands/items'
 import { getInventory, getItemDetail } from '../db/repo/inventory'
 import type { Ctx } from './route'
 
@@ -25,6 +25,15 @@ export async function updateItemRoute(c: Ctx, scope: HouseholdScope) {
 	const input = itemRequestSchema.safeParse(await c.req.json().catch(() => null))
 	if (!input.success) return c.json({ error: 'invalid_request' }, 400)
 	const result = await updateItem(c.var.db, scope, id.data, input.data, c.var.deps.now())
+	return result.kind === 'ok' ? c.json(result.item) : failure(c, result)
+}
+
+export async function changeItemStoreRoute(c: Ctx, scope: HouseholdScope) {
+	const id = itemIdSchema.safeParse(c.req.param('id'))
+	if (!id.success) return c.json({ error: 'not_found' }, 404)
+	const input = itemStoreRequestSchema.safeParse(await c.req.json().catch(() => null))
+	if (!input.success) return c.json({ error: 'invalid_request' }, 400)
+	const result = await changeItemStore(c.var.db, scope, id.data, input.data.usualStoreId, c.var.deps.now())
 	return result.kind === 'ok' ? c.json(result.item) : failure(c, result)
 }
 

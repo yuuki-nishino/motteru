@@ -203,28 +203,28 @@ PR1 で作り、以後の PR が使う。
 
 ## PR6. 買い物リスト
 
-担当：
+担当：メイン（設計・レビュー・検証）、実装と E2E は `pstack:poteto-agent`（sonnet high）。サーバーから画面の順に1人で進める（`shared/api.ts` を共有するため）。データの形は [domain-model.md の買い物リスト](../design/domain-model.md#買い物リスト)
 
 **目的**。買い物リストを店ごとに見られ、チェック → 確認で補充できる。
 
-- [ ] 依存：PR5
-- [ ] 触るファイル：`src/server/db/schema.ts`（shopping_list_entry）、`src/server/commands/addToShoppingList.ts`、`src/server/commands/removeFromShoppingList.ts`、`src/server/commands/checkShoppingEntry.ts`、`src/server/commands/restock.ts`（open な項目を bought にする）、`src/server/routes/shopping.ts`、`src/web/screens/Shopping.tsx`、`src/web/screens/ShoppingCheck.tsx`、`src/web/screens/Home.tsx`、`src/web/screens/ItemDetail.tsx`、`src/web/screens/Inventory.tsx`（複数選択の「買い物リストへ追加」）、`migrations/`、`e2e/shopping.spec.ts`
-- [ ] 作るもの：ホーム・詳細・複数選択からの追加、店ごとと「まとめて」の表示、チェック → 個数と期限の確認 → 補充、bought の3日間の表示、リストから外す
-- [ ] 見える結果：ホームで卵の「リストに追加」を押すと、買い物リストのスーパーAの下に出る。チェックして「補充する」を押すと、在庫の卵が増え、リストでは取り消し線になる
+- [x] 依存：PR5
+- [x] 触るファイル：`src/server/db/schema.ts`（shopping_list_entry）、`src/server/commands/addToShoppingList.ts`、`src/server/commands/removeFromShoppingList.ts`、`src/server/commands/checkShoppingEntry.ts`、`src/server/commands/restock.ts`（open な項目を bought にする）、`src/server/routes/shopping.ts`、`src/web/screens/Shopping.tsx`、`src/web/screens/ShoppingCheck.tsx`、`src/web/screens/Home.tsx`、`src/web/screens/ItemDetail.tsx`、`src/web/screens/Inventory.tsx`（複数選択の「買い物リストへ追加」）、`migrations/`、`e2e/shopping.spec.ts`
+- [x] 作るもの：ホーム・詳細・複数選択からの追加、店ごとと「まとめて」の表示、チェック → 個数と期限の確認 → 補充、bought の3日間の表示、リストから外す
+- [x] 見える結果：ホームで卵の「リストに追加」を押すと、買い物リストのスーパーAの下に出る。チェックして「補充する」を押すと、在庫の卵が増え、リストでは取り消し線になる
 
 受け入れ条件
 
-- [ ] 同じ品目を2回追加しても1件（I7）。ホームの表示が「追加済み」になる
-- [ ] 店が未設定の品目は「店未設定」にまとまる
-- [ ] 期限の初期値は空欄（推定は PR8 でつなぐ）
+- [x] 同じ品目を2回追加しても1件（I7）。ホームの表示が「追加済み」になる
+- [x] 店が未設定の品目は「店未設定」にまとまる
+- [x] 期限の初期値は空欄（推定は PR8 でつなぐ）
 
 検証
 
-- [ ] 単体：`checkShoppingEntry` で、ロットの追加、イベント、リスト項目の bought が1つの batch に入る。二重に押しても補充は1回
-- [ ] 単体：拒否テスト（買い物リストのルートが加わる）
-- [ ] ライブ：ステージングで Playwright（390px）。ホームから2品目、複数選択から1品目を追加 → 店ごとに分かれて出る → 1件チェック → 個数を2にして補充 → 在庫一覧で個数が2増えている
+- [x] 単体：`checkShoppingEntry` で、ロットの追加、イベント、リスト項目の bought が1つの batch に入る。二重に押しても補充は1回
+- [x] 単体：拒否テスト（買い物リストのルートが加わる）
+- [x] ライブ：ステージングで Playwright（390px）。ホームから2品目、複数選択から1品目を追加 → 店ごとに分かれて出る → 1件チェック → 個数を2にして補充 → 在庫一覧で個数が2増えている
 - [ ] ライブ：私が実際の買い物で1回使う
-- [ ] 性能：`GET /api/shopping` の p95。500ms を超えたら落とす
+- [x] 性能：`GET /api/shopping` の p95。500ms を超えたら落とす（ステージング、品目200件、リスト項目34件：p95 188ms、読み取り233行）
 
 ## PR7. AI の評価：文章・レシート・名寄せ・期限の推定
 

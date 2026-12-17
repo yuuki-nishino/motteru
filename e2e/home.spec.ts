@@ -42,7 +42,7 @@ test('home shows tomorrow expiry and a short essential, and the row opens the de
 	await expect(lows).toHaveCount(1)
 	await expect(lows.first()).toContainText('トイレットペーパー')
 	await expect(lows.first()).toContainText('残り 1 ／ 最低 2袋')
-	await expect(lows.first().getByRole('button', { name: 'リストに追加' })).toBeDisabled()
+	await expect(lows.first().getByRole('button', { name: 'リストに追加' })).toBeEnabled()
 	await expect(page.getByLabel('入力欄')).toBeDisabled()
 
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

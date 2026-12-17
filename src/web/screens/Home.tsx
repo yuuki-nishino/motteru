@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { HomeExpiringDto, HomeResponse } from '../../shared/api'
-import { fetchHome } from '../api'
+import type { HomeExpiringDto, HomeLowDto, HomeResponse } from '../../shared/api'
+import { listQuantity } from '../../shared/stock'
+import { addToShopping, fetchHome } from '../api'
+import { FAILED_MESSAGE } from '../format'
 
 type Props = { go: (to: string) => void }
 
@@ -15,6 +17,8 @@ const quantityText = (row: HomeExpiringDto) =>
 export function Home({ go }: Props) {
 	const [data, setData] = useState<HomeResponse | null>(null)
 	const [failed, setFailed] = useState(false)
+	const [adding, setAdding] = useState<ReadonlySet<string>>(new Set())
+	const [notice, setNotice] = useState<string | null>(null)
 
 	const latestLoad = useRef(0)
 	const load = useCallback(() => {
@@ -33,6 +37,22 @@ export function Home({ go }: Props) {
 	useEffect(() => {
 		load()
 	}, [load])
+
+	async function addLow(row: HomeLowDto) {
+		setAdding((current) => new Set(current).add(row.itemId))
+		setNotice(null)
+		try {
+			await addToShopping([{ itemId: row.itemId, quantity: listQuantity(row.quantity, row.minQuantity) }])
+		} catch {
+			setNotice(FAILED_MESSAGE)
+		}
+		await load()
+		setAdding((current) => {
+			const next = new Set(current)
+			next.delete(row.itemId)
+			return next
+		})
+	}
 
 	if (failed) {
 		return (
@@ -93,6 +113,11 @@ export function Home({ go }: Props) {
 				<h2>
 					<span>必需品（残りわずか）</span>
 				</h2>
+				{notice && (
+					<p className="error" role="alert">
+						{notice}
+					</p>
+				)}
 				{data.low.length === 0 ? (
 					<div className="card empty">残りわずかの必需品はありません。</div>
 				) : (
@@ -106,9 +131,13 @@ export function Home({ go }: Props) {
 										{row.unit}
 									</span>
 								</span>
-								<button className="btn pri" type="button" disabled aria-disabled="true">
-									リストに追加
-								</button>
+								{row.onList ? (
+									<span className="pill listed">追加済み</span>
+								) : (
+									<button className="btn pri" type="button" disabled={adding.has(row.itemId)} onClick={() => addLow(row)}>
+										リストに追加
+									</button>
+								)}
 							</li>
 						))}
 					</ul>

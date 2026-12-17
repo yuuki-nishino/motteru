@@ -70,3 +70,8 @@ export const addDays = (date: LocalDate, days: number): LocalDate =>
 export const daysLeft = (expiresOn: LocalDate, today: LocalDate): number => dayNumber(expiresOn) - dayNumber(today)
 
 export const nearExpiryCutoff = (today: LocalDate): LocalDate => addDays(today, NEAR_EXPIRY_DAYS)
+
+export const listQuantity = (quantity: number, minQuantity: number | null): number =>
+	minQuantity === null ? 1 : Math.max(1, minQuantity - quantity)
+
+export const BOUGHT_VISIBLE_HOURS = 24

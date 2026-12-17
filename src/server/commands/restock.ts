@@ -1,10 +1,10 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { StockedItemDto } from '../../shared/api'
-import { type ItemId, type LocalDate, newLotId, newStockEventId, toInstant } from '../../shared/ids'
+import { type ItemId, type LocalDate, type ShoppingListEntryId, newLotId, newStockEventId, toInstant } from '../../shared/ids'
 import { type StockSource, todayInTokyo } from '../../shared/stock'
 import type { HouseholdScope } from '../auth/scope'
 import type { Db } from '../db/client'
-import { item, lot, stockEvent, stockEventLine } from '../db/schema'
+import { item, lot, shoppingListEntry, stockEvent, stockEventLine } from '../db/schema'
 import { findDuplicate, quantitiesQuery, withZeros } from './stockSupport'
 
 export type RestockInput = {
@@ -14,12 +14,14 @@ export type RestockInput = {
 	quantity: number
 	expiresOn: LocalDate | null
 	purchasedOn?: LocalDate | undefined
+	entryId?: ShoppingListEntryId | undefined
 }
 
 export type RestockResult =
 	| { kind: 'ok'; items: StockedItemDto[] }
 	| { kind: 'duplicate'; items: StockedItemDto[] }
 	| { kind: 'itemNotFound' }
+	| { kind: 'entryNotOpen' }
 
 export async function restock(
 	db: Db,
@@ -30,6 +32,8 @@ export async function restock(
 	const at = toInstant(now)
 	const eventId = newStockEventId()
 	const lotId = newLotId()
+	const openEntry = (entryId: ShoppingListEntryId) =>
+		sql`EXISTS (SELECT 1 FROM shopping_list_entry AS guard WHERE guard.household_id = item.household_id AND guard.item_id = item.id AND guard.id = ${entryId} AND guard.state = 'open')`
 	try {
 		const results = await db.batch([
 			db.insert(stockEvent).values({
@@ -53,7 +57,14 @@ export async function restock(
 						createdAt: sql<string>`${at}`.as('created_at'),
 					})
 					.from(item)
-					.where(and(eq(item.id, input.itemId), eq(item.householdId, scope.householdId), isNull(item.archivedAt))),
+					.where(
+						and(
+							eq(item.id, input.itemId),
+							eq(item.householdId, scope.householdId),
+							isNull(item.archivedAt),
+							input.entryId ? openEntry(input.entryId) : undefined,
+						),
+					),
 			),
 			db.insert(stockEventLine).values({
 				eventId,
@@ -63,9 +74,19 @@ export async function restock(
 				delta: input.quantity,
 				reason: 'restock',
 			}),
+			db
+				.update(shoppingListEntry)
+				.set({ state: 'bought', boughtAt: at, eventId })
+				.where(
+					and(
+						eq(shoppingListEntry.householdId, scope.householdId),
+						eq(shoppingListEntry.itemId, input.itemId),
+						eq(shoppingListEntry.state, 'open'),
+					),
+				),
 			quantitiesQuery(db, scope, [input.itemId]),
 		])
-		return { kind: 'ok', items: withZeros([input.itemId], results[3]) }
+		return { kind: 'ok', items: withZeros([input.itemId], results[4]) }
 	} catch (error) {
 		const duplicate = await findDuplicate(db, scope, input.requestId)
 		if (duplicate) return { kind: 'duplicate', items: duplicate }
@@ -75,6 +96,22 @@ export async function restock(
 			.where(and(eq(item.id, input.itemId), eq(item.householdId, scope.householdId), isNull(item.archivedAt)))
 			.get()
 		if (!found) return { kind: 'itemNotFound' }
+		if (input.entryId && !(await isOpenEntry(db, scope, input.entryId))) return { kind: 'entryNotOpen' }
 		throw error
 	}
+}
+
+async function isOpenEntry(db: Db, scope: HouseholdScope, entryId: ShoppingListEntryId): Promise<boolean> {
+	const found = await db
+		.select({ id: shoppingListEntry.id })
+		.from(shoppingListEntry)
+		.where(
+			and(
+				eq(shoppingListEntry.id, entryId),
+				eq(shoppingListEntry.householdId, scope.householdId),
+				eq(shoppingListEntry.state, 'open'),
+			),
+		)
+		.get()
+	return found !== undefined
 }

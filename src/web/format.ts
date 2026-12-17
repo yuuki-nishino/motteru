@@ -1,4 +1,4 @@
-import type { StockError } from '../shared/api'
+import type { ShoppingError, StockError } from '../shared/api'
 
 export function monthDay(date: string): string {
 	const [, month, day] = date.split('-')
@@ -15,6 +15,16 @@ export function stockErrorMessage(error: StockError): string {
 			return '同時に変更されました。もう一度お試しください。'
 		case 'itemNotFound':
 		case 'lotNotFound':
+			return '見つかりませんでした。一覧を読み直しました。'
+	}
+}
+
+export function shoppingErrorMessage(error: ShoppingError): string {
+	switch (error.error) {
+		case 'alreadyBought':
+			return 'すでに補充済みです。一覧を読み直しました。'
+		case 'entryNotFound':
+		case 'itemNotFound':
 			return '見つかりませんでした。一覧を読み直しました。'
 	}
 }
