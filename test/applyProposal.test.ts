@@ -171,7 +171,7 @@ describe('POST /api/proposals/apply', () => {
 		expect(await one("SELECT COUNT(*) AS n FROM item WHERE name = 'ゴースト'")).toBe(0)
 	})
 
-	it('merges consumes of one item, and an all wins over a quantity', async () => {
+	it('applies consumes of one item in order, with an all taking what is left', async () => {
 		const { m, apply, restock, quantities } = await setup()
 		const milk = await m.item({ name: '牛乳' })
 		const egg = await m.item({ name: '卵' })
@@ -187,6 +187,88 @@ describe('POST /api/proposals/apply', () => {
 		})
 		expect(await quantities(res)).toEqual({ [milk.id]: 5, [egg.id]: 0 })
 		expect(await one('SELECT COUNT(*) AS n FROM stock_event_line WHERE item_id = ? AND delta < 0', milk.id)).toBe(1)
+	})
+
+	it('consumes what the same apply restocked earlier: 3 tomatoes bought, 1 used, with none in stock', async () => {
+		const { m, apply, quantities } = await setup()
+		const tomato = await m.item({ name: 'トマト' })
+		const res = await apply({
+			operations: [
+				{ kind: 'restock', item: existing(tomato.id), quantity: 3, expiresOn: null },
+				{ kind: 'consume', itemId: tomato.id, amount: { quantity: 1 } },
+			],
+		})
+		expect(await quantities(res)).toEqual({ [tomato.id]: 2 })
+		expect(await one('SELECT SUM(remaining) AS n FROM lot WHERE item_id = ?', tomato.id)).toBe(2)
+		expect(await one('SELECT SUM(delta) AS n FROM stock_event_line WHERE item_id = ?', tomato.id)).toBe(2)
+	})
+
+	it('restocks after a consume-all in the written order: butter used up, then bought again', async () => {
+		const { m, apply, restock, quantities } = await setup()
+		const butter = await m.item({ name: 'バター' })
+		await restock(butter.id, 1)
+		const res = await apply({
+			operations: [
+				{ kind: 'consume', itemId: butter.id, amount: { all: true } },
+				{ kind: 'restock', item: existing(butter.id), quantity: 1, expiresOn: null },
+			],
+		})
+		expect(await quantities(res)).toEqual({ [butter.id]: 1 })
+		expect(await rows('SELECT remaining FROM lot WHERE item_id = ? ORDER BY remaining', butter.id)).toEqual([{ remaining: 0 }, { remaining: 1 }])
+		expect(await one('SELECT SUM(delta) AS n FROM stock_event_line WHERE item_id = ?', butter.id)).toBe(1)
+	})
+
+	it('keeps the ledger balanced when a restock is used up inside the same apply', async () => {
+		const { m, apply, quantities } = await setup()
+		const milk = await m.item({ name: '牛乳' })
+		const res = await apply({
+			operations: [
+				{ kind: 'restock', item: existing(milk.id), quantity: 2, expiresOn: null },
+				{ kind: 'consume', itemId: milk.id, amount: { all: true } },
+			],
+		})
+		expect(await quantities(res)).toEqual({ [milk.id]: 0 })
+		expect(await one('SELECT COALESCE(SUM(delta), 0) AS n FROM stock_event_line WHERE item_id = ?', milk.id)).toBe(0)
+		expect(await one('SELECT COALESCE(SUM(remaining), 0) AS n FROM lot WHERE item_id = ?', milk.id)).toBe(0)
+	})
+
+	it('takes from the soonest-expiring lot, including a lot restocked earlier in the same apply', async () => {
+		const { m, apply, quantities } = await setup()
+		const milk = await m.item({ name: '牛乳' })
+		await m.send('POST', '/api/stock/restock', { requestId: crypto.randomUUID(), itemId: milk.id, quantity: 2, expiresOn: '2026-12-30' })
+		const res = await apply({
+			operations: [
+				{ kind: 'restock', item: existing(milk.id), quantity: 2, expiresOn: '2026-12-20' },
+				{ kind: 'consume', itemId: milk.id, amount: { quantity: 3 } },
+			],
+		})
+		expect(await quantities(res)).toEqual({ [milk.id]: 1 })
+		expect(await rows('SELECT expires_on, remaining FROM lot WHERE item_id = ? AND remaining > 0', milk.id)).toEqual([{ expires_on: '2026-12-30', remaining: 1 }])
+	})
+
+	it('answers insufficient_stock with the quantity available at that point in the order', async () => {
+		const { m, apply, restock, snapshot } = await setup()
+		const milk = await m.item({ name: '牛乳' })
+		const egg = await m.item({ name: '卵' })
+		await restock(milk.id, 2)
+		const before = await snapshot()
+		const tooMuch = await apply({
+			operations: [
+				{ kind: 'restock', item: existing(milk.id), quantity: 1, expiresOn: null },
+				{ kind: 'consume', itemId: milk.id, amount: { quantity: 4 } },
+			],
+		})
+		expect(tooMuch.status).toBe(409)
+		expect(stockErrorSchema.parse(await tooMuch.json())).toEqual({ error: 'insufficient_stock', itemId: milk.id, available: 3 })
+		const tooEarly = await apply({
+			operations: [
+				{ kind: 'consume', itemId: egg.id, amount: { quantity: 1 } },
+				{ kind: 'restock', item: existing(egg.id), quantity: 3, expiresOn: null },
+			],
+		})
+		expect(tooEarly.status).toBe(409)
+		expect(stockErrorSchema.parse(await tooEarly.json())).toEqual({ error: 'insufficient_stock', itemId: egg.id, available: 0 })
+		expect(await snapshot()).toEqual(before)
 	})
 
 	it('sizes a null list quantity from the stock after the apply and the minimum', async () => {

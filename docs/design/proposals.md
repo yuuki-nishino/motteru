@@ -88,15 +88,18 @@ type Snapshot = {
 }
 type Plan = {
 	createItems: { id: ItemId; name: string; categoryId: CategoryId }[]
-	restocks: { itemId: ItemId; lotId: LotId; quantity: number; expiresOn: LocalDate | null; purchasedOn: LocalDate }[]
-	takes: { itemId: ItemId; lotId: LotId; take: number }[]      // allocateConsumption / allocateAll の結果
+	restocks: { itemId: ItemId; lotId: LotId; quantity: number; consumed: number; expiresOn: LocalDate | null; purchasedOn: LocalDate }[]   // consumed: 同じ反映の後ろの消費がこのロットから使う個数
+	takes: { itemId: ItemId; lotId: LotId; take: number }[]      // 反映前からあるロットから使う個数。1ロット1件
 	listAdds: { itemId: ItemId; quantity: number }[]
 	itemIds: ItemId[]                                            // 操作が指した品目。応答の個数はこの順
 }
-function planApply(request, snapshot, today): Plan | { kind: 'insufficient_stock'; itemId; available } | { kind: 'itemNotFound' }
+function planApply(request, snapshot, today, at): Plan | { kind: 'insufficient_stock'; itemId; available } | { kind: 'itemNotFound' }
 ```
 
-- 同じ品目の消費が複数あれば1つにまとめる（どれかが `all` なら `all`、でなければ個数の合計）。同じ品目のリスト追加は最初の1件だけ。補充は1件ずつロットにする。
+- 操作は書かれた順に、品目ごとのロットの一覧の上で進める。一覧は、反映前の開いたロットと、先の補充が作るロット（先に採番した `LotId`、`createdAt` は反映の時刻）。補充は一覧にロットを足し、消費は一覧のその時点の状態に `allocateConsumption` / `allocateAll` をかけて、使った分を一覧から引く。「トマト3個買って、1個使った」（在庫 0）は 2 個になり、「バターを使い切ったので買ってきた」（在庫 1）は 1 個になる。順序を並べ替えたり、補充を先にまとめたりはしない。
+- 同じロットから複数回使った分は1つにまとめる。反映前のロットなら `takes` の1件（`UPDATE` も行も1つ）。この反映で補充したロットなら、`restocks` の `consumed` に足す。そのロットは残り `quantity - consumed` で INSERT し、イベントの行は差し引いた `quantity - consumed` の1行（`restock`）にして、全部使ったなら行を書かない。`stock_event_line` の主キーが `(event_id, lot_id)` で、同じロットに補充の行と消費の行を並べられないため。品目ごとの `sum(delta) = sum(remaining)`（I3）は、行もロットも差し引き後の数で揃う。
+- 同じ品目のリスト追加は最初の1件だけ。補充は1件ずつロットにする。
+- `insufficient_stock` の `available` は、その消費の時点（それまでの補充と消費を済ませたあと）の個数。
 - リスト追加の個数が `null` なら、`listAdds` は `listQuantity`（`src/shared/stock.ts`）で決める。新しい品目は 1。
 - 書き込みは1つの batch。順に、新しい品目の INSERT、`stock_event` を1行（`source`、`requestId`）、補充のロット、消費の `UPDATE lot SET remaining = remaining - ?`、イベントの行、補充した品目の open なリスト項目を bought にする UPDATE、リスト追加の INSERT（open があれば何もしない、I7）、最後に個数の SELECT。
 - 消費の割り当てを読んでから書くまでに競り負けたら、`consume` と同じく読み直して12回まで試す（ADR 0002）。
@@ -120,7 +123,7 @@ function planApply(request, snapshot, today): Plan | { kind: 'insufficient_stock
 - 新しい品目の単位は `個`（`NEW_ITEM_UNIT`）。カテゴリは `newItems` で指定されたもの。単位と最低数、いつもの店は、反映のあとに品目の編集で直す。
 - 操作が指さない `newItems` の品目は作らない。同じ名前の新しい品目が複数あれば、最初の1つだけ作って、残りはそれを使う。
 - 新しい品目のカテゴリが世帯になければ、404 `itemNotFound`（`stockErrorSchema` にカテゴリの項目がないため。契約は変えていない）。
-- 消費は、反映前の在庫だけを見る。同じ反映で補充した個数は消費に使えない（「買ってすぐ1本飲んだ」は、在庫が足りなければ `insufficient_stock` になり、確認画面で消費を外すか個数を直す）。
+- 消費は、書かれた順のその時点の在庫を見る。同じ反映で先に補充した個数も使える。補充より前に書かれた消費は、補充の分を使えない（在庫が足りなければ `insufficient_stock`）。確認画面は、AI が返した順のまま `operations` を送り（行の順は変えない）、「入れる」で足したリスト追加の行だけが最後に付く。
 - リスト追加の個数が `null` のとき、`listQuantity` に渡す個数は反映後の個数（反映前 − 消費 + 補充）。使い切った必需品なら最低数がそのまま入る。上限は 999。
 - 同じ `requestId` の再送は、イベントがあるかどうかを最初の読み取りと同じ batch で確かめ、あれば何も書かずに今の個数を返す（`duplicate`）。同時に同じ `requestId` が来て一意制約に負けたときも同じ。再送の応答は、操作が指した品目（新しい品目は名前で引く）の今の個数。
 - `GET /api/ai-usage` は世帯ごとに、月初（Asia/Tokyo）以降の `kind` を問わない合計。

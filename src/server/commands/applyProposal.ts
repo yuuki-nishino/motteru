@@ -3,6 +3,7 @@ import type { z } from 'zod'
 import type { StockedItemDto } from '../../shared/api'
 import {
 	type CategoryId,
+	type Instant,
 	type ItemId,
 	type LocalDate,
 	type LotId,
@@ -50,7 +51,16 @@ export type Snapshot = {
 
 export type Plan = {
 	createItems: { id: ItemId; name: string; categoryId: CategoryId }[]
-	restocks: { itemId: ItemId; lotId: LotId; quantity: number; expiresOn: LocalDate | null; purchasedOn: LocalDate }[]
+	// consumed は、同じ反映の後ろの消費が、この補充のロットから使う個数。ロットは残り quantity - consumed で入れる。
+	restocks: {
+		itemId: ItemId
+		lotId: LotId
+		quantity: number
+		consumed: number
+		expiresOn: LocalDate | null
+		purchasedOn: LocalDate
+	}[]
+	// 反映前からあるロットから使う個数。1ロット1件。
 	takes: { itemId: ItemId; lotId: LotId; take: number }[]
 	listAdds: { itemId: ItemId; quantity: number }[]
 	itemIds: ItemId[]
@@ -62,13 +72,17 @@ export type PlanFailure =
 
 const clampQuantity = (quantity: number) => Math.min(quantity, MAX_STOCK_QUANTITY)
 
+// 操作を書かれた順に、品目ごとのロットの一覧（反映前のロットと、先の補充が作るロット）の上で進める。
 export function planApply(
 	input: ApplyInput,
 	snapshot: Snapshot,
 	today: LocalDate,
+	at: Instant,
 	makeId: { item: () => ItemId; lot: () => LotId } = { item: newItemId, lot: newLotId },
 ): Plan | PlanFailure {
-	const state = new Map(snapshot.items)
+	const state = new Map<ItemId, { minQuantity: number | null; lots: LotState[] }>(
+		[...snapshot.items].map(([id, { minQuantity, lots }]) => [id, { minQuantity, lots: [...lots] }]),
+	)
 	const names = new Map(snapshot.nameToItemId)
 	const keyToId = new Map<string, ItemId>()
 	const newByKey = new Map(input.newItems.map((spec) => [spec.key, spec]))
@@ -94,48 +108,51 @@ export function planApply(
 
 	const itemIds = new Set<ItemId>()
 	const restocks: Plan['restocks'] = []
-	const consumes = new Map<ItemId, { all: boolean; quantity: number }>()
+	const planned = new Map<LotId, Plan['restocks'][number]>()
+	const takeByLot = new Map<LotId, Plan['takes'][number]>()
 	const listWanted = new Map<ItemId, number | null>()
 
 	for (const op of input.operations) {
 		const itemId = resolve(op.kind === 'consume' ? { kind: 'existing', itemId: op.itemId } : op.item)
-		if (!itemId) return { kind: 'itemNotFound' }
+		const current = itemId ? state.get(itemId) : undefined
+		if (!itemId || !current) return { kind: 'itemNotFound' }
 		itemIds.add(itemId)
 		if (op.kind === 'restock') {
-			restocks.push({ itemId, lotId: makeId.lot(), quantity: op.quantity, expiresOn: op.expiresOn, purchasedOn: today })
+			const lotId = makeId.lot()
+			const restocked = { itemId, lotId, quantity: op.quantity, consumed: 0, expiresOn: op.expiresOn, purchasedOn: today }
+			restocks.push(restocked)
+			planned.set(lotId, restocked)
+			current.lots.push({ id: lotId, remaining: op.quantity, expiresOn: op.expiresOn, purchasedOn: today, createdAt: at })
 		} else if (op.kind === 'consume') {
-			const sum = consumes.get(itemId) ?? { all: false, quantity: 0 }
-			if ('all' in op.amount) sum.all = true
-			else sum.quantity += op.amount.quantity
-			consumes.set(itemId, sum)
+			const allocation =
+				'all' in op.amount
+					? { kind: 'ok' as const, takes: allocateAll(current.lots) }
+					: allocateConsumption(current.lots, op.amount.quantity)
+			if (allocation.kind === 'insufficient_stock') {
+				return { kind: 'insufficient_stock', itemId, available: allocation.available }
+			}
+			for (const { lotId, take } of allocation.takes) {
+				const fresh = planned.get(lotId)
+				if (fresh) fresh.consumed += take
+				else {
+					const sum = takeByLot.get(lotId) ?? { itemId, lotId, take: 0 }
+					sum.take += take
+					takeByLot.set(lotId, sum)
+				}
+				current.lots = current.lots.map((lot) => (lot.id === lotId ? { ...lot, remaining: lot.remaining - take } : lot))
+			}
 		} else if (!listWanted.has(itemId)) {
 			listWanted.set(itemId, op.quantity)
 		}
 	}
 
-	const takes: Plan['takes'] = []
-	const taken = new Map<ItemId, number>()
-	for (const [itemId, want] of consumes) {
-		const lots = state.get(itemId)?.lots ?? []
-		const allocation = want.all
-			? { kind: 'ok' as const, takes: allocateAll(lots) }
-			: allocateConsumption(lots, want.quantity)
-		if (allocation.kind === 'insufficient_stock') {
-			return { kind: 'insufficient_stock', itemId, available: allocation.available }
-		}
-		for (const { lotId, take } of allocation.takes) takes.push({ itemId, lotId, take })
-		taken.set(itemId, allocation.takes.reduce((sum, t) => sum + t.take, 0))
-	}
-
-	const restocked = (itemId: ItemId) =>
-		restocks.filter((r) => r.itemId === itemId).reduce((sum, r) => sum + r.quantity, 0)
 	const listAdds: Plan['listAdds'] = [...listWanted].map(([itemId, quantity]) => {
 		const current = state.get(itemId)
-		const after = availableQuantity(current?.lots ?? []) - (taken.get(itemId) ?? 0) + restocked(itemId)
+		const after = availableQuantity(current?.lots ?? [])
 		return { itemId, quantity: clampQuantity(quantity ?? listQuantity(after, current?.minQuantity ?? null)) }
 	})
 
-	return { createItems, restocks, takes, listAdds, itemIds: [...itemIds] }
+	return { createItems, restocks, takes: [...takeByLot.values()], listAdds, itemIds: [...itemIds] }
 }
 
 export type ApplyResult =
@@ -231,7 +248,7 @@ export async function applyProposal(
 	for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
 		const { snapshot, applied } = await readSnapshot(db, scope, input)
 		if (applied) return replay(db, scope, input)
-		const plan = planApply(input, snapshot, today)
+		const plan = planApply(input, snapshot, today, at)
 		if ('kind' in plan) return plan
 
 		const eventId = newStockEventId()
@@ -264,22 +281,25 @@ export async function applyProposal(
 					householdId: scope.householdId,
 					itemId: r.itemId,
 					initialQuantity: r.quantity,
-					remaining: r.quantity,
+					remaining: r.quantity - r.consumed,
 					expiresOn: r.expiresOn,
 					purchasedOn: r.purchasedOn,
 					createdAt: at,
 				}),
 			),
-			...plan.restocks.map((r) =>
-				db.insert(stockEventLine).values({
-					eventId,
-					householdId: scope.householdId,
-					itemId: r.itemId,
-					lotId: r.lotId,
-					delta: r.quantity,
-					reason: 'restock',
-				}),
-			),
+			// 1イベントに同じロットの行は1つ（主キーが (event_id, lot_id)）。補充してすぐ使った分は差し引いた1行にし、全部使ったロットは行を書かない。
+			...plan.restocks
+				.filter((r) => r.quantity > r.consumed)
+				.map((r) =>
+					db.insert(stockEventLine).values({
+						eventId,
+						householdId: scope.householdId,
+						itemId: r.itemId,
+						lotId: r.lotId,
+						delta: r.quantity - r.consumed,
+						reason: 'restock',
+					}),
+				),
 			...plan.takes.map(({ lotId, take }) =>
 				db
 					.update(lot)

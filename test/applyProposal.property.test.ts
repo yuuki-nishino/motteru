@@ -112,7 +112,7 @@ const inputArb = (): fc.Arbitrary<ApplyInput> =>
 
 type Oracle = { ok: true; quantity: Map<string, number> } | { ok: false }
 
-// 補充は反映前の在庫には足さないので、消費は反映前の個数だけを見る。
+// 書かれた順に進める。消費はその時点の個数だけを見る（先の補充も数える）。
 function oracle(input: ApplyInput, initial: Map<string, number>): Oracle {
 	const nameOfKey = new Map(input.newItems.map((n) => [n.key, n.name]))
 	const idOf = (ref: { kind: 'existing'; itemId: string } | { kind: 'new'; key: string }) => {
@@ -121,28 +121,18 @@ function oracle(input: ApplyInput, initial: Map<string, number>): Oracle {
 		const base = BASE_NAMES.indexOf(name)
 		return base === -1 ? `new:${name}` : (ctx.baseIds[base] as string)
 	}
-	const consumed = new Map<string, { all: boolean; sum: number }>()
-	const restocked = new Map<string, number>()
-	const touched = new Set<string>()
+	const quantity = new Map<string, number>()
+	const at = (id: string) => quantity.get(id) ?? initial.get(id) ?? 0
 	for (const op of input.operations) {
 		if (op.kind === 'consume') {
-			touched.add(op.itemId)
-			const c = consumed.get(op.itemId) ?? { all: false, sum: 0 }
-			if ('all' in op.amount) c.all = true
-			else c.sum += op.amount.quantity
-			consumed.set(op.itemId, c)
+			const have = at(op.itemId)
+			if ('all' in op.amount) quantity.set(op.itemId, 0)
+			else if (op.amount.quantity > have) return { ok: false }
+			else quantity.set(op.itemId, have - op.amount.quantity)
 		} else {
 			const id = idOf(op.item)
-			touched.add(id)
-			if (op.kind === 'restock') restocked.set(id, (restocked.get(id) ?? 0) + op.quantity)
+			quantity.set(id, op.kind === 'restock' ? at(id) + op.quantity : at(id))
 		}
-	}
-	const quantity = new Map<string, number>()
-	for (const id of touched) {
-		const start = initial.get(id) ?? 0
-		const c = consumed.get(id)
-		if (c && !c.all && c.sum > start) return { ok: false }
-		quantity.set(id, start - (c ? (c.all ? start : c.sum) : 0) + (restocked.get(id) ?? 0))
 	}
 	return { ok: true, quantity }
 }

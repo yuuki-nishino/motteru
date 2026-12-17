@@ -86,6 +86,18 @@ describe('toApplyRequest', () => {
 		expect(request.requestId).toBe(REQUEST_ID)
 	})
 
+	it('keeps the AI order of restocks and consumes, and puts an added 入れる row last', () => {
+		const sentence: Operation[] = [
+			{ kind: 'restock', item: { kind: 'existing', itemId: milk }, quantity: 3, expiresOn: null },
+			{ kind: 'consume', item: { kind: 'existing', itemId: milk }, amount: { quantity: 1 } },
+			{ kind: 'consume', item: { kind: 'existing', itemId: soy }, amount: { all: true } },
+			{ kind: 'restock', item: { kind: 'existing', itemId: soy }, quantity: 1, expiresOn: null },
+		]
+		const base = draftFromProposal(proposalOf(sentence), categories)
+		const next = run(base, { type: 'listForConsume', rowId: 'r3' }, { type: 'quantity', rowId: 'r1', quantity: 4 })
+		expect(toApplyRequest(next, REQUEST_ID).operations.map((op) => op.kind)).toEqual(['restock', 'consume', 'consume', 'restock', 'addToList'])
+	})
+
 	it('drops a new item that no included row uses any more', () => {
 		const next = run(
 			draft,
