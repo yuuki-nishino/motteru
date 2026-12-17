@@ -4,6 +4,7 @@ import {
 	expiryRate,
 	monthlyCostUsd,
 	nameAccuracy,
+	needsFallback,
 	operationAccuracy,
 	percentile95,
 	receiptPrecision,
@@ -311,5 +312,47 @@ describe('proposal schema', () => {
 	it('rejects a receipt line without a quantity', () => {
 		expect(receiptProposalSchema.safeParse({ lines: [{ receiptName: '牛乳', item: milkRef }] }).success).toBe(false)
 		expect(receiptProposalSchema.safeParse({ lines: [{ receiptName: '牛乳', item: milkRef, quantity: 1 }] }).success).toBe(true)
+	})
+})
+
+describe('fallback trigger', () => {
+	const known = new Set(['milk', 'egg'])
+	const text = (item: unknown) => JSON.stringify({ operations: [{ kind: 'addToList', item, quantity: null }] })
+	const receipt = (item: unknown) => JSON.stringify({ lines: [{ receiptName: '牛乳', item, quantity: 1 }] })
+
+	it('does not fall back on a parseable answer whose item ids are all in the master', () => {
+		expect(needsFallback('text', text(milk), known)).toBe(false)
+		expect(needsFallback('receipt', receipt(egg), known)).toBe(false)
+		expect(needsFallback('expiry', '{"expiresOn": "2026-12-24"}', known)).toBe(false)
+		expect(needsFallback('expiry', '{"expiresOn": null}', known)).toBe(false)
+	})
+
+	it('falls back on an answer that does not parse against the suite schema', () => {
+		expect(needsFallback('text', 'すみません、できません', known)).toBe(true)
+		expect(needsFallback('text', '{"operations": "none"}', known)).toBe(true)
+		expect(needsFallback('receipt', respond([]), known)).toBe(true)
+		expect(needsFallback('expiry', '{"expiresOn": "来週"}', known)).toBe(true)
+	})
+
+	it('falls back on an empty answer, which is what a failed call leaves', () => {
+		expect(needsFallback('text', '', known)).toBe(true)
+		expect(needsFallback('expiry', '', known)).toBe(true)
+	})
+
+	it('falls back when an existing ref names an itemId that is not in the master', () => {
+		const tissue = { kind: 'existing', itemId: 'tissue' }
+		expect(needsFallback('text', text(tissue), known)).toBe(true)
+		expect(needsFallback('receipt', receipt(tissue), known)).toBe(true)
+		expect(needsFallback('text', respond([{ kind: 'addToList', item: milk, quantity: null }, { kind: 'addToList', item: tissue, quantity: null }]), known)).toBe(true)
+	})
+
+	it('never falls back because of a new ref', () => {
+		const broccoli = { kind: 'new', name: 'ブロッコリー', categoryName: '生鮮食品' }
+		expect(needsFallback('text', text(broccoli), known)).toBe(false)
+		expect(needsFallback('receipt', receipt(broccoli), known)).toBe(false)
+	})
+
+	it('reads an answer wrapped in a code block like the scorer does', () => {
+		expect(needsFallback('text', '```json\n' + text(milk) + '\n```', known)).toBe(false)
 	})
 })
