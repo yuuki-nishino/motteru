@@ -1,0 +1,38 @@
+import { z } from 'zod'
+import { type AiClient, TEXT_MODEL } from './model'
+
+const MAX_OUTPUT_TOKENS = 2000
+const TIMEOUT_MS = 30_000
+
+const responseSchema = z.object({
+	choices: z.array(z.object({ message: z.object({ content: z.string().nullable() }) })).min(1),
+	usage: z.object({ prompt_tokens: z.number().int().min(0), completion_tokens: z.number().int().min(0) }),
+})
+
+export const openaiClient =
+	(apiKey: string | undefined): AiClient =>
+	async ({ system, user }) => {
+		if (!apiKey) throw new Error('OPENAI_API_KEY is not set')
+		const response = await fetch('https://api.openai.com/v1/chat/completions', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+			body: JSON.stringify({
+				model: TEXT_MODEL,
+				max_completion_tokens: MAX_OUTPUT_TOKENS,
+				response_format: { type: 'json_object' },
+				messages: [
+					{ role: 'system', content: system },
+					{ role: 'user', content: user },
+				],
+			}),
+			signal: AbortSignal.timeout(TIMEOUT_MS),
+		})
+		if (!response.ok) throw new Error(`OpenAI responded ${response.status}`)
+		const parsed = responseSchema.parse(await response.json())
+		return {
+			text: parsed.choices[0]?.message.content ?? '',
+			inputTokens: parsed.usage.prompt_tokens,
+			outputTokens: parsed.usage.completion_tokens,
+			model: TEXT_MODEL,
+		}
+	}

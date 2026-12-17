@@ -135,8 +135,8 @@ export const revokeInvitationErrorSchema = z.object({ error: z.literal('invitati
 export const MAX_STOCK_QUANTITY = 999
 export const MAX_CONSUME_LINES = 100
 
-const requestIdSchema = z.uuid()
-const stockQuantitySchema = z.number().int().min(1).max(MAX_STOCK_QUANTITY)
+export const requestIdSchema = z.uuid()
+export const stockQuantitySchema = z.number().int().min(1).max(MAX_STOCK_QUANTITY)
 
 export const stockedItemSchema = z.object({ itemId: itemIdSchema, quantity: z.number().int().min(0) })
 export type StockedItemDto = z.infer<typeof stockedItemSchema>
@@ -282,3 +282,9 @@ export const shoppingErrorSchema = z.discriminatedUnion('error', [
 	z.object({ error: z.literal('alreadyBought') }),
 ])
 export type ShoppingError = z.infer<typeof shoppingErrorSchema>
+
+export const expiryEstimateResponseSchema = z.object({
+	expiresOn: localDateSchema.nullable(),
+	source: z.enum(['learned', 'ai', 'none']),
+})
+export type ExpiryEstimateResponse = z.infer<typeof expiryEstimateResponseSchema>

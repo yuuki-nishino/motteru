@@ -12,7 +12,7 @@ eval/
   run.ts                 npm run eval の入口。モデルごとに suite を流して、レポートを書く
   score.ts               採点。純粋（node の import なし）。単体テストの対象
   expiry-table.ts        期限の推定 (a)：目安日数の表。純粋
-  prompts.ts             文章、レシート、期限のプロンプト
+  prompts.ts             レシートのプロンプトと、文章・期限のプロンプトの再エクスポート（本体は src/server/ai/prompt.ts）
   models.ts              モデルの表（id、会社、単価、画像の可否、料金ページ）
   run-types.ts           1回の実行の結果の型（RunResult、CallRecord など）。純粋
   providers.ts           会社ごとの呼び出し（fetch で直接。SDK は使わない）と replay

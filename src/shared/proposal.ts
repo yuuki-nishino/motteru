@@ -40,3 +40,47 @@ export type ReceiptLine = z.infer<typeof receiptLineSchema>
 
 export const receiptProposalSchema = z.object({ lines: z.array(receiptLineSchema) })
 export type ReceiptProposal = z.infer<typeof receiptProposalSchema>
+
+export type Outcome<T> = { kind: 'ok'; value: T } | { kind: 'unparseable'; reason: string }
+
+// 各 `{` を始点にして、対応する `}` までの区間を順に返す。JSON の文字列の中の波括弧は数えない。
+function* objectSpans(raw: string): Generator<string> {
+	for (let start = raw.indexOf('{'); start !== -1; start = raw.indexOf('{', start + 1)) {
+		let depth = 0
+		let inString = false
+		for (let i = start; i < raw.length; i += 1) {
+			const ch = raw[i]
+			if (inString) {
+				if (ch === '\\') i += 1
+				else if (ch === '"') inString = false
+			} else if (ch === '"') inString = true
+			else if (ch === '{') depth += 1
+			else if (ch === '}') {
+				depth -= 1
+				if (depth === 0) {
+					yield raw.slice(start, i + 1)
+					break
+				}
+			}
+		}
+	}
+}
+
+// 前後に文章があっても、スキーマに合う最初のオブジェクトを取る。
+export function parseJsonObject<T>(raw: string, schema: z.ZodType<T>): Outcome<T> {
+	for (const span of objectSpans(raw)) {
+		let data: unknown
+		try {
+			data = JSON.parse(span)
+		} catch {
+			continue
+		}
+		const result = schema.safeParse(data)
+		if (result.success) return { kind: 'ok', value: result.data }
+	}
+	return { kind: 'unparseable', reason: '案のスキーマに合う JSON のオブジェクトがない' }
+}
+
+export const expiryAnswerSchema = z.object({ expiresOn: localDateSchema.nullable() })
+
+export const parseProposal = (raw: string): Outcome<TextProposal> => parseJsonObject(raw, textProposalSchema)

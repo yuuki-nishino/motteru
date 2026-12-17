@@ -2,11 +2,13 @@ import { z } from 'zod'
 import type { LocalDate } from '../src/shared/ids'
 import { localDateSchema } from '../src/shared/ids'
 import {
+	expiryAnswerSchema,
 	type ItemRef,
 	type Operation,
+	parseJsonObject,
+	parseProposal,
 	type ReceiptLine,
 	receiptProposalSchema,
-	textProposalSchema,
 } from '../src/shared/proposal'
 import { daysLeft } from '../src/shared/stock'
 
@@ -21,46 +23,6 @@ export const RECEIPTS_PER_WEEK = 3
 export const WEEKS_PER_MONTH = 52 / 12
 export const TEXT_CALLS_PER_MONTH = TEXT_INPUTS_PER_DAY * DAYS_PER_MONTH
 export const RECEIPT_CALLS_PER_MONTH = RECEIPTS_PER_WEEK * WEEKS_PER_MONTH
-
-export type Outcome<T> = { kind: 'ok'; value: T } | { kind: 'unparseable'; reason: string }
-
-// 各 `{` を始点にして、対応する `}` までの区間を順に返す。JSON の文字列の中の波括弧は数えない。
-function* objectSpans(raw: string): Generator<string> {
-	for (let start = raw.indexOf('{'); start !== -1; start = raw.indexOf('{', start + 1)) {
-		let depth = 0
-		let inString = false
-		for (let i = start; i < raw.length; i += 1) {
-			const ch = raw[i]
-			if (inString) {
-				if (ch === '\\') i += 1
-				else if (ch === '"') inString = false
-			} else if (ch === '"') inString = true
-			else if (ch === '{') depth += 1
-			else if (ch === '}') {
-				depth -= 1
-				if (depth === 0) {
-					yield raw.slice(start, i + 1)
-					break
-				}
-			}
-		}
-	}
-}
-
-// 前後に文章があっても、スキーマに合う最初のオブジェクトを取る。
-export function parseOutcome<T>(raw: string, schema: z.ZodType<T>): Outcome<T> {
-	for (const span of objectSpans(raw)) {
-		let data: unknown
-		try {
-			data = JSON.parse(span)
-		} catch {
-			continue
-		}
-		const result = schema.safeParse(data)
-		if (result.success) return { kind: 'ok', value: result.data }
-	}
-	return { kind: 'unparseable', reason: '案のスキーマに合う JSON のオブジェクトがない' }
-}
 
 const ratio = (numerator: number, denominator: number): number | null =>
 	denominator === 0 ? null : numerator / denominator
@@ -121,7 +83,7 @@ const nameCorrectByKind = (expected: readonly Operation[], predicted: readonly O
 	)
 
 export function scoreText(expected: readonly Operation[], raw: string): TextScore {
-	const outcome = parseOutcome(raw, textProposalSchema)
+	const outcome = parseProposal(raw)
 	if (outcome.kind === 'unparseable') {
 		return {
 			parsed: false,
@@ -165,7 +127,7 @@ const sameReceiptLine = (a: ExpectedReceiptLine, b: ExpectedReceiptLine): boolea
 	sameRef(a.item, b.item) && a.quantity === b.quantity
 
 export function scoreReceipt(expected: readonly ExpectedReceiptLine[], raw: string): ReceiptScore {
-	const outcome = parseOutcome(raw, receiptProposalSchema)
+	const outcome = parseJsonObject(raw, receiptProposalSchema)
 	if (outcome.kind === 'unparseable') {
 		return {
 			parsed: false,
@@ -205,10 +167,8 @@ export function scoreExpiryDate(expected: LocalDate | null, predicted: LocalDate
 	return Math.abs(daysLeft(predicted, expected)) <= EXPIRY_TOLERANCE_DAYS
 }
 
-const expiryAnswerSchema = z.object({ expiresOn: localDateSchema.nullable() })
-
 export function scoreExpiry(expected: LocalDate | null, raw: string): ExpiryScore {
-	const outcome = parseOutcome(raw, expiryAnswerSchema)
+	const outcome = parseJsonObject(raw, expiryAnswerSchema)
 	if (outcome.kind === 'unparseable') return { parsed: false, correct: false }
 	return { parsed: true, correct: scoreExpiryDate(expected, outcome.value.expiresOn) }
 }

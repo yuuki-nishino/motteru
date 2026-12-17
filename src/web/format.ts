@@ -28,3 +28,8 @@ export function shoppingErrorMessage(error: ShoppingError): string {
 			return '見つかりませんでした。一覧を読み直しました。'
 	}
 }
+
+export function formatYen(costMicroYen: number): string {
+	const yen = costMicroYen / 1_000_000
+	return `¥${yen < 1 ? yen.toFixed(2) : Math.round(yen).toLocaleString('ja-JP')}`
+}

@@ -4,8 +4,9 @@ import { createCategoryRoute, deleteCategoryRoute, renameCategoryRoute } from '.
 import { getHomeRoute } from './home'
 import { createHouseholdRoute, getHouseholdRoute, renameHouseholdRoute } from './household'
 import { acceptInvitationRoute, createInvitationRoute, revokeInvitationRoute } from './invitations'
-import { archiveItemRoute, changeItemStoreRoute, createItemRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
+import { archiveItemRoute, changeItemStoreRoute, createItemRoute, getExpiryEstimateRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
 import { getMe } from './me'
+import { aiUsageRoute, applyProposalRoute, textProposalRoute } from './proposals'
 import type { RouteDef } from './route'
 import { addToShoppingRoute, checkShoppingRoute, getShoppingRoute, removeFromShoppingRoute } from './shopping'
 import { adjustLotRoute, consumeRoute, restockRoute } from './stock'
@@ -76,6 +77,13 @@ export const routes: readonly RouteDef[] = [
 		access: 'household',
 		denial: (v) => `/api/items/${v.itemId}`,
 		handler: getItemRoute,
+	},
+	{
+		method: 'GET',
+		path: '/api/items/:id/expiry-estimate',
+		access: 'household',
+		denial: (v) => `/api/items/${v.itemId}/expiry-estimate`,
+		handler: getExpiryEstimateRoute,
 	},
 	{
 		method: 'PUT',
@@ -153,6 +161,34 @@ export const routes: readonly RouteDef[] = [
 		denial: (v) => `/api/shopping/${v.entryId}/check`,
 		denialBody: () => ({ requestId: crypto.randomUUID(), quantity: 1, expiresOn: null }),
 		handler: checkShoppingRoute,
+	},
+	{
+		method: 'POST',
+		path: '/api/proposals/text',
+		access: 'household',
+		denial: 'caller-scoped',
+		denialBody: () => ({ text: '牛乳を買った' }),
+		handler: textProposalRoute,
+	},
+	{
+		method: 'POST',
+		path: '/api/proposals/apply',
+		access: 'household',
+		denial: () => '/api/proposals/apply',
+		denialBody: (v) => ({
+			requestId: crypto.randomUUID(),
+			source: 'text',
+			newItems: [],
+			operations: [{ kind: 'consume', itemId: v.itemId, amount: { quantity: 1 } }],
+		}),
+		handler: applyProposalRoute,
+	},
+	{
+		method: 'GET',
+		path: '/api/ai-usage',
+		access: 'household',
+		denial: 'caller-scoped',
+		handler: aiUsageRoute,
 	},
 	{
 		method: 'POST',

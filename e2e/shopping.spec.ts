@@ -72,6 +72,7 @@ test('items added from home and the inventory selection group by store, and chec
 	await expect(page.locator('ul.shopping li')).toHaveCount(3)
 	await page.getByRole('button', { name: '店ごと' }).click()
 
+	await page.route('**/api/items/*/expiry-estimate', (route) => route.fulfill({ json: { expiresOn: null, source: 'none' } }))
 	await page.getByRole('button', { name: '単3電池を買った' }).click()
 	const sheet = page.getByRole('dialog', { name: '単3電池を補充' })
 	await expect(sheet).toContainText('1パック')
@@ -93,6 +94,46 @@ test('items added from home and the inventory selection group by store, and chec
 	await tabs(page).getByRole('link', { name: 'ホーム' }).click()
 	await expect(lows).toHaveCount(2)
 	await expect(lows.filter({ hasText: '卵' })).toContainText('追加済み')
+})
+
+test('the check sheet fills the expiry from the estimate once per open, and never over what was typed', async ({ page }) => {
+	await startHousehold(page, 'shopping-estimate')
+	const { eggs, paper } = await seed(page)
+	await listAll(page, eggs.id, paper.id)
+	let requests = 0
+	let release: () => void = () => {}
+	let gate = new Promise<void>((resolve) => (release = resolve))
+	let answer = { expiresOn: '2030-01-10', source: 'ai' }
+	await page.route('**/api/items/*/expiry-estimate', async (route) => {
+		requests += 1
+		await gate
+		await route.fulfill({ json: answer })
+	})
+
+	await page.goto('/shopping')
+	await page.getByRole('button', { name: '卵を買った' }).click()
+	const sheet = page.getByRole('dialog', { name: '卵を補充' })
+	await expect(sheet).toContainText('期限を推定中…')
+	await sheet.getByLabel(/^期限/).fill('2030-02-02')
+	release()
+	await expect(sheet).not.toContainText('期限を推定中…')
+	await expect(sheet.getByLabel(/^期限/)).toHaveValue('2030-02-02')
+	await expect(sheet.locator('.ai')).toHaveCount(0)
+	expect(requests).toBe(1)
+	await sheet.getByRole('button', { name: 'やめる' }).click()
+
+	answer = { expiresOn: '2030-01-10', source: 'learned' }
+	gate = Promise.resolve()
+	await page.getByRole('button', { name: 'トイレットペーパーを買った' }).click()
+	const next = page.getByRole('dialog', { name: 'トイレットペーパーを補充' })
+	await expect(next.getByLabel(/^期限/)).toHaveValue('2030-01-10')
+	await expect(next.locator('.ai')).toHaveText('前回から')
+	expect(requests).toBe(2)
+	await expectNoOverflow(page)
+	await next.getByRole('button', { name: '補充する' }).click()
+	await expect(next).toBeHidden()
+	const detail = await (await page.request.get(`/api/items/${paper.id}`)).json()
+	expect(detail.nearestExpiresOn).toBe('2030-01-10')
 })
 
 test('cancelling the sheet changes nothing, and a row can be taken off the list', async ({ page }) => {

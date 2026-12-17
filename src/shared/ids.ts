@@ -12,6 +12,7 @@ export type InvitationId = Brand<string, 'InvitationId'>
 export type LotId = Brand<string, 'LotId'>
 export type StockEventId = Brand<string, 'StockEventId'>
 export type ShoppingListEntryId = Brand<string, 'ShoppingListEntryId'>
+export type AiUsageId = Brand<string, 'AiUsageId'>
 export type Instant = Brand<string, 'Instant'>
 export type LocalDate = Brand<string, 'LocalDate'>
 
@@ -37,6 +38,7 @@ export const newCategoryId = (): CategoryId => crypto.randomUUID() as CategoryId
 export const newStoreId = (): StoreId => crypto.randomUUID() as StoreId
 export const newItemId = (): ItemId => crypto.randomUUID() as ItemId
 
+export const newAiUsageId = (): AiUsageId => crypto.randomUUID() as AiUsageId
 export const newInvitationId = (): InvitationId => crypto.randomUUID() as InvitationId
 export const newLotId = (): LotId => crypto.randomUUID() as LotId
 export const newStockEventId = (): StockEventId => crypto.randomUUID() as StockEventId

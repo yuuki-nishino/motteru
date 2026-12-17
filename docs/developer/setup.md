@@ -83,9 +83,13 @@ npx wrangler deploy
 npx wrangler secret put GOOGLE_CLIENT_SECRET --config wrangler.jsonc
 npx wrangler secret put GOOGLE_CLIENT_SECRET --config wrangler.jsonc --env staging
 npx wrangler secret put E2E_LOGIN_SECRET --config wrangler.jsonc --env staging
+npx wrangler secret put OPENAI_API_KEY --config wrangler.jsonc
+npx wrangler secret put OPENAI_API_KEY --config wrangler.jsonc --env staging
 ```
 
 `E2E_LOGIN_SECRET` は本番に入れない。本番に入っていないことが、`POST /api/test/login` が本番で 404 になる条件になる。
+
+`OPENAI_API_KEY` は文章の入力（`POST /api/proposals/text`）が使う。ないと 502 `ai_unavailable` を返す。手元で試すときは `.dev.vars` に書く。ステージングの E2E は、`x-e2e-ai-reply` ヘッダで記録した応答を渡すので、OpenAI を呼ばない。
 
 ### 公開 URL
 
