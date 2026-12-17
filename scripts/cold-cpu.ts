@@ -307,7 +307,7 @@ async function main() {
 				let deployed: string | null = null
 				if (!flag('no-deploy')) {
 					deployed = await deploy()
-					await new Promise((r) => setTimeout(r, 4000))
+					await new Promise((r) => setTimeout(r, 8000))
 				}
 				const samples = await round(n, cookie, steps, tail, deployed)
 				const complete = samples.every((s) => s.cpu !== null && s.fresh)
