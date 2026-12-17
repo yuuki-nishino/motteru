@@ -44,6 +44,11 @@ if (households.size > 1) {
 	process.exit(1)
 }
 
+if (rows.length === 0) {
+	console.error('品目が 0 件だった。アプリで品目を登録してから書き出す')
+	process.exit(1)
+}
+
 const master = itemMasterSchema.parse(rows.map(({ id, name, categoryName }) => ({ id, name, categoryName })))
 await mkdir(path.dirname(values.out), { recursive: true })
 await writeFile(values.out, `${JSON.stringify(master, null, '\t')}\n`)
