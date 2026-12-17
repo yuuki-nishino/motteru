@@ -1,0 +1,6 @@
+{
+	"text": "{\"operations\": [{\"kind\": \"consume\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-tofu\"}, \"amount\": {\"quantity\": 1}}]}",
+	"inputTokens": 1110,
+	"outputTokens": 80,
+	"ms": 900
+}

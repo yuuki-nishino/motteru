@@ -7,3 +7,7 @@ dist
 playwright-report
 test-results
 *.tsbuildinfo
+eval/data/receipts/*.jpg
+eval/data/receipts/*.jpeg
+eval/data/receipts/*.png
+eval/data/receipts/*.heic
