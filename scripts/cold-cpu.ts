@@ -183,10 +183,14 @@ function assertStagingBuild() {
 	if (config.name !== STAGING_NAME) throw new Error(`dist targets ${config.name}, not ${STAGING_NAME}. Run: CLOUDFLARE_ENV=staging npm run build`)
 }
 
+const startupMs: number[] = []
+
 async function deploy(): Promise<string> {
 	assertStagingBuild()
 	const { stdout, stderr } = await run(WRANGLER, ['deploy'], { maxBuffer: 10_000_000 })
 	const out = `${stdout}\n${stderr}`
+	const startup = /Worker Startup Time:\s*(\d+)\s*ms/i.exec(out)?.[1]
+	if (startup) startupMs.push(Number(startup))
 	const version = /Current Version ID:\s*([0-9a-f-]{36})/i.exec(out)?.[1]
 	if (!version) throw new Error('could not read the deployed version id')
 	if (!out.includes(STAGING_NAME)) throw new Error('wrangler deploy did not mention the staging worker')
@@ -283,13 +287,15 @@ function report(samples: Sample[], expectedPerRound: number) {
 	const matched = samples.filter((s) => s.cpu !== null).length
 	const stale = samples.filter((s) => !s.fresh).length
 	const bad = samples.filter((s) => s.status !== 200).length
+	if (startupMs.length) console.log(`worker startup time at deploy (ms): median ${median(startupMs)}, max ${Math.max(...startupMs)}, n ${startupMs.length}`)
 	console.log(`tail coverage ${matched}/${total} (${((100 * matched) / total).toFixed(0)}%), old-version ${stale}, non-200 responses ${bad}, expected ${expectedPerRound}/round`)
 }
 
 async function main() {
 	const cookie = await login()
 	const items = await seed(cookie)
-	const steps = buildSteps(items)
+	const all6 = buildSteps(items)
+	const steps = option('order', '0,1,2,3,4,5').split(',').map((i) => all6[Number(i)] as Step) // 例: --order 0,2,1,3,4,5 で home と inventory を入れ替える
 	const tail = new Tail()
 	try {
 		// tail は接続しても数十秒は取りこぼすので、続けて4回拾えるまで待つ。
