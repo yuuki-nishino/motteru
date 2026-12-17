@@ -194,7 +194,7 @@ span.chk-btn { cursor: default; }
 }
 .sec { border-radius: 16px; }
 .sec.drop-over { outline: 2px dashed #1F6F5C; outline-offset: 4px; background: #EEF5F2; }
-.drop-hint { padding: 16px; font-size: 13px; }
+.drop-hint { padding: 16px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 .handle {
 	width: 44px; height: 44px; flex: none; border: 0; background: transparent; color: #6B6A64; font-size: 22px;
 	line-height: 1; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;

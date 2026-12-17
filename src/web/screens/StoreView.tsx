@@ -10,6 +10,8 @@ const DRAG_THRESHOLD = 8
 const EDGE = 72
 const TAB_BAR = 72
 const SCROLL_STEP = 14
+const GHOST_WIDTH = 240
+const HANDLE_REACH = 24
 
 type DropKey = StoreId | typeof NONE
 const keyOf = (storeId: StoreId | null): DropKey => storeId ?? NONE
@@ -19,14 +21,11 @@ type Press = {
 	entry: ShoppingEntryDto
 	startX: number
 	startY: number
-	grabX: number
-	grabY: number
-	width: number
 	height: number
 	active: boolean
 }
 
-type Ghost = { entry: ShoppingEntryDto; left: number; top: number; width: number; height: number; over: DropKey | null }
+type Ghost = { entry: ShoppingEntryDto; left: number; top: number; height: number; over: DropKey | null }
 
 const dropKeyAt = (x: number, y: number): DropKey | null =>
 	(document
@@ -100,9 +99,6 @@ export function StoreView({ householdId, entries, stores, pending, onCheck, onRe
 			entry,
 			startX: e.clientX,
 			startY: e.clientY,
-			grabX: e.clientX - rect.left,
-			grabY: e.clientY - rect.top,
-			width: rect.width,
 			height: rect.height,
 			active: false,
 		}
@@ -116,9 +112,8 @@ export function StoreView({ householdId, entries, stores, pending, onCheck, onRe
 		p.active = true
 		setGhost({
 			entry: p.entry,
-			left: e.clientX - p.grabX,
-			top: e.clientY - p.grabY,
-			width: p.width,
+			left: Math.max(8, e.clientX + HANDLE_REACH - GHOST_WIDTH),
+			top: e.clientY - p.height / 2,
 			height: p.height,
 			over: dropKeyAt(e.clientX, e.clientY),
 		})
@@ -167,7 +162,10 @@ export function StoreView({ householdId, entries, stores, pending, onCheck, onRe
 						</h2>
 						{!isCollapsed &&
 							(group.entries.length === 0 ? (
-								<div className="card empty drop-hint">この店で買うものはありません。ほかの店から移せます。</div>
+								<div className="card empty drop-hint">
+									<span>この店で買うものはありません</span>
+									<span className="sub">ほかの店の品目の ≡ をここへドラッグして移せます</span>
+								</div>
 							) : (
 								<ul className="card list shopping">
 									{group.entries.map((entry) => (
@@ -221,7 +219,7 @@ export function StoreView({ householdId, entries, stores, pending, onCheck, onRe
 				<div
 					className="drag-ghost"
 					aria-hidden="true"
-					style={{ left: ghost.left, top: ghost.top, width: ghost.width, height: ghost.height }}
+					style={{ left: ghost.left, top: ghost.top, width: GHOST_WIDTH, height: ghost.height }}
 				>
 					<span>{ghost.entry.name}</span>
 					<span>

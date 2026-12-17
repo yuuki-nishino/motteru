@@ -170,10 +170,12 @@ test('the store sheet changes the usual store, can add a store, and reverts when
 	const sheet = page.getByRole('dialog', { name: '卵の店' })
 	await expect(sheet.getByRole('button', { name: 'スーパーA' })).toHaveAttribute('aria-current', 'true')
 	await expectNoOverflow(page)
+	const saved = page.waitForResponse((res) => res.request().method() === 'PUT' && res.url().endsWith('/store'))
 	await sheet.getByRole('button', { name: 'ドラッグストアB' }).click()
 	await expect(sheet).toBeHidden()
 	await expect(group(page, 'ドラッグストアB')).toContainText('卵')
 	await expect(group(page, 'スーパーA')).not.toContainText('卵')
+	await saved
 	await page.reload()
 	await expect(group(page, 'ドラッグストアB')).toContainText('卵')
 
