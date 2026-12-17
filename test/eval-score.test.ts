@@ -56,6 +56,15 @@ describe('text scoring', () => {
 		expect(accuracyOf(reordered)).toBe(1)
 	})
 
+	it('name matching does not depend on the order of same-kind operations', () => {
+		const twoRestocks: Operation[] = [
+			{ kind: 'restock', item: milk, quantity: 2, expiresOn: null },
+			{ kind: 'restock', item: egg, quantity: 1, expiresOn: null },
+		]
+		const swapped = JSON.stringify({ operations: [...twoRestocks].reverse() })
+		expect(nameAccuracy([scoreText(twoRestocks, swapped)])).toBe(1)
+	})
+
 	it('a wrong kind loses the operation, and the item still counts as matched by kind order', () => {
 		const wrongKind = [perfect[0], { kind: 'restock', item: soy, quantity: 1, expiresOn: null }, perfect[2]]
 		expect(accuracyOf(wrongKind)).toBeCloseTo(2 / 4)
@@ -182,6 +191,11 @@ describe('receipt scoring', () => {
 	it('a wrong item costs name matching', () => {
 		const score = scoreReceipt(wanted, respondLines([line(soy, 1), line(egg, 2)]))
 		expect(nameAccuracy([score])).toBeCloseTo(1 / 2)
+	})
+
+	it('name matching does not depend on the order of receipt lines', () => {
+		const swapped = scoreReceipt(wanted, respondLines([line(egg, 2), line(milk, 1)]))
+		expect(nameAccuracy([swapped])).toBe(1)
 	})
 
 	it('an unparseable response has recall 0 and precision 0', () => {

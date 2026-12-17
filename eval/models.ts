@@ -18,7 +18,10 @@ export const VENDOR_KEY_ENV: Record<Vendor, string | null> = {
 	replay: null,
 }
 
-// 単価は USD / 100万トークン。pricedOn が日付でないものは、料金ページで確かめていない仮の値。
+// 単価は USD / 100万トークン。pricedOn が日付のものは、その日に料金ページの本文で確かめた値。
+// 'unverified' は、ページが途中で切れて本文で確かめられなかった値。流す前に料金ページで確かめる。
+// Haiku 5.5 は10万トークンを超えるプロンプトで単価が上がるが、この評価のプロンプトは届かない。
+// Gemini の Flash-Lite には無料枠がある（入力の内容が製品の改善に使われる）。表の単価は有料枠の値。
 export const MODELS: readonly Model[] = [
 	{
 		id: 'claude-haiku-5-5',
@@ -28,17 +31,7 @@ export const MODELS: readonly Model[] = [
 		usdPerMTokOut: 0.5,
 		image: true,
 		pricingUrl: 'https://platform.claude.com/docs/en/about-claude/pricing',
-		pricedOn: 'unverified',
-	},
-	{
-		id: 'claude-haiku-4-5',
-		vendor: 'anthropic',
-		apiModel: 'claude-haiku-4-5',
-		usdPerMTokIn: 1,
-		usdPerMTokOut: 5,
-		image: true,
-		pricingUrl: 'https://platform.claude.com/docs/en/about-claude/pricing',
-		pricedOn: 'unverified',
+		pricedOn: '2026-12-17',
 	},
 	{
 		id: 'claude-sonnet-5-5',
@@ -48,26 +41,36 @@ export const MODELS: readonly Model[] = [
 		usdPerMTokOut: 10,
 		image: true,
 		pricingUrl: 'https://platform.claude.com/docs/en/about-claude/pricing',
-		pricedOn: 'unverified',
+		pricedOn: '2026-12-17',
 	},
 	{
-		id: 'gpt-5-nano',
+		id: 'gpt-6-luna',
 		vendor: 'openai',
-		apiModel: 'gpt-5-nano',
-		usdPerMTokIn: 0.05,
-		usdPerMTokOut: 0.4,
+		apiModel: 'gpt-6-luna',
+		usdPerMTokIn: 0.1,
+		usdPerMTokOut: 0.5,
 		image: true,
-		pricingUrl: 'https://openai.com/api/pricing/',
-		pricedOn: 'unverified',
+		pricingUrl: 'https://developers.openai.com/api/docs/pricing',
+		pricedOn: '2026-12-17',
 	},
 	{
-		id: 'gpt-5-mini',
+		id: 'gpt-5.4-nano',
 		vendor: 'openai',
-		apiModel: 'gpt-5-mini',
+		apiModel: 'gpt-5.4-nano',
+		usdPerMTokIn: 0.2,
+		usdPerMTokOut: 1.25,
+		image: true,
+		pricingUrl: 'https://developers.openai.com/api/docs/pricing',
+		pricedOn: '2026-12-17',
+	},
+	{
+		id: 'gemini-3.1-flash-lite',
+		vendor: 'google',
+		apiModel: 'gemini-3.1-flash-lite',
 		usdPerMTokIn: 0.25,
-		usdPerMTokOut: 2,
+		usdPerMTokOut: 1.5,
 		image: true,
-		pricingUrl: 'https://openai.com/api/pricing/',
+		pricingUrl: 'https://aistudio.google.com/docs/pricing',
 		pricedOn: 'unverified',
 	},
 	{
@@ -77,17 +80,7 @@ export const MODELS: readonly Model[] = [
 		usdPerMTokIn: 0.1,
 		usdPerMTokOut: 0.4,
 		image: true,
-		pricingUrl: 'https://ai.google.dev/gemini-api/docs/pricing',
-		pricedOn: 'unverified',
-	},
-	{
-		id: 'gemini-2.5-flash',
-		vendor: 'google',
-		apiModel: 'gemini-2.5-flash',
-		usdPerMTokIn: 0.3,
-		usdPerMTokOut: 2.5,
-		image: true,
-		pricingUrl: 'https://ai.google.dev/gemini-api/docs/pricing',
+		pricingUrl: 'https://aistudio.google.com/docs/pricing',
 		pricedOn: 'unverified',
 	},
 	{

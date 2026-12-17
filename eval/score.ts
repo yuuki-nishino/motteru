@@ -90,18 +90,17 @@ export type TextScore = {
 	nameTotal: number
 }
 
-function nameCorrectByKind(expected: readonly Operation[], predicted: readonly Operation[]): number {
-	let correct = 0
-	for (const kind of ['restock', 'consume', 'addToList'] as const) {
-		const want = expected.filter((op) => op.kind === kind)
-		const got = predicted.filter((op) => op.kind === kind)
-		want.forEach((op, i) => {
-			const other = got[i]
-			if (other && sameRef(op.item, other.item)) correct += 1
-		})
-	}
-	return correct
-}
+// 種類ごとに、期待の操作を、同じ品目を指すまだ使っていない予測と組にする。順番には左右されない。
+const nameCorrectByKind = (expected: readonly Operation[], predicted: readonly Operation[]): number =>
+	sum(
+		(['restock', 'consume', 'addToList'] as const).map((kind) =>
+			countMatches(
+				expected.filter((op) => op.kind === kind),
+				predicted.filter((op) => op.kind === kind),
+				(a, b) => sameRef(a.item, b.item),
+			),
+		),
+	)
 
 export function scoreText(expected: readonly Operation[], raw: string): TextScore {
 	const outcome = parseOutcome(raw, textProposalSchema)
@@ -167,10 +166,7 @@ export function scoreReceipt(expected: readonly ExpectedReceiptLine[], raw: stri
 		predicted: predicted.length,
 		matched: countMatches(expected, predicted, sameReceiptLine),
 		precisionBase: predicted.length,
-		nameCorrect: expected.filter((line, i) => {
-			const other = predicted[i]
-			return other !== undefined && sameRef(line.item, other.item)
-		}).length,
+		nameCorrect: countMatches(expected, predicted, (a, b) => sameRef(a.item, b.item)),
 		nameTotal: expected.length,
 	}
 }
