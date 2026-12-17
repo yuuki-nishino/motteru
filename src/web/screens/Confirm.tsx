@@ -38,6 +38,9 @@ type ItemInfo = {
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; inventory: InventoryResponse; categories: Categories }
 
+// The server makes a new item with this unit; the proposal does not carry one.
+const NEW_ITEM_UNIT = '個'
+
 const SECTIONS = [
 	{ kind: 'restock', title: '補充' },
 	{ kind: 'consume', title: '消費' },
@@ -258,10 +261,12 @@ type RowProps = {
 
 function ConfirmRow({ row, draft, dispatch, infos, items, categories, open, busy, onToggle }: RowProps) {
 	const info = row.item.kind === 'existing' ? infos.get(row.item.itemId) : undefined
+	const isNew = row.item.kind === 'new'
 	const newKey = row.item.kind === 'new' ? row.item.key : null
-	const fresh = newKey === null ? undefined : draft.newItems[newKey]
-	const name = fresh?.name.trim() || info?.name || (row.item.kind === 'new' ? '名前なし' : '不明な品目')
-	const unit = info?.unit ?? ''
+	const created = newKey === null ? undefined : draft.newItems[newKey]
+	const fresh = row.kind === 'consume' ? undefined : created
+	const name = created?.name.trim() || info?.name || (isNew ? '名前なし' : '不明な品目')
+	const unit = isNew ? NEW_ITEM_UNIT : (info?.unit ?? '')
 	const category = fresh && categories.find((c) => c.id === fresh.categoryId)?.name
 	const listDefault = info ? listQuantity(info.quantity, info.minQuantity) : 1
 
