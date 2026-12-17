@@ -13,8 +13,6 @@ export type CallRecord = {
 	outputTokens: number
 	ms: number
 	costUsd: number
-	// この呼び出しの応答がフォールバックのトリガーに当たった（score.ts の needsFallback）。チェーンの結果では、secondary に替えたこと
-	fallback: boolean
 }
 
 export type Failure = { suite: Suite; caseId: string; expected: string; got: string }

@@ -140,7 +140,7 @@ const recordingSchema = z.object({
 })
 
 const replay: Provider = async (model, request) => {
-	const name = `${request.caseId}${model.recordingSuffix ?? ''}.json`
+	const name = `${request.caseId}.json`
 	const file = path.join(recordingsDir, name)
 	let raw: string
 	try {

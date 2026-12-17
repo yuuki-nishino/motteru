@@ -1,6 +1,0 @@
-{
-	"text": "{\"lines\": [{\"receiptName\": \"おいしい牛乳 1000ml\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-milk\"}, \"quantity\": 1}, {\"receiptName\": \"卵 Lサイズ 10個\", \"item\": {\"kind\": \"existing\", \"itemId\": \"example-egg\"}, \"quantity\": 1}, {\"receiptName\": \"ブロッコリー\", \"item\": {\"kind\": \"new\", \"name\": \"ブロッコリー\", \"categoryName\": \"生鮮食品\"}, \"quantity\": 2}]}",
-	"inputTokens": 2350,
-	"outputTokens": 190,
-	"ms": 4800
-}

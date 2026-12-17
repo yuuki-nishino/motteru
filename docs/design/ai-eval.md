@@ -13,8 +13,7 @@ eval/
   score.ts               採点。純粋（node の import なし）。単体テストの対象
   expiry-table.ts        期限の推定 (a)：目安日数の表。純粋
   prompts.ts             文章、レシート、期限のプロンプト
-  models.ts              モデルの表（id、会社、単価、画像の可否、料金ページ）と、フォールバックのチェーンの表
-  chain.ts               チェーンの結果を、primary と secondary の結果から組み立てる。純粋
+  models.ts              モデルの表（id、会社、単価、画像の可否、料金ページ）
   run-types.ts           1回の実行の結果の型（RunResult、CallRecord など）。純粋
   providers.ts           会社ごとの呼び出し（fetch で直接。SDK は使わない）と replay
   dataset.ts             eval/data の読み込み。レシートの画像を読むのはここだけ
@@ -28,7 +27,7 @@ eval/
     text/*.jsonl         文章のケース。example.jsonl は例
     receipts/<名前>.json レシートの期待。画像は同じ場所に置く（.gitignore）
     expiry.jsonl         期限のケース
-  recordings/            replay の応答。<suite>.<ケースの id>.json、replay-strong は .strong.json
+  recordings/            replay の応答。<suite>.<ケースの id>.json
   reports/               <日付>-<時分秒>.md（東京の時刻。同じ名前があれば書かない）。example-replay.md は replay で流した例
 ```
 
@@ -121,15 +120,14 @@ AI の応答は、まず JSON を取り出して（前置きやコードブロ�
 API キーは `eval/.env` に `OPENAI_API_KEY=...` の形で書く（`.gitignore` 済み）。シェルの環境変数に同じ名前があれば、そちらが勝つ。
 
 ```sh
-npm run eval -- --models replay+replay-strong --example   # 例のデータと recordings で、API なしで通す（チェーンの行も出る）
+npm run eval -- --models replay --example                 # 例のデータと recordings で、API なしで通す
 npm run eval -- --models claude-haiku-5-5,gpt-6-luna --runs 2 --suite text,expiry
-npm run eval -- --models gpt-6-luna+gpt-6.1-terra          # luna、terra、luna から terra へのフォールバックの3行
 npm run eval                               # API キーのあるモデルすべて
 ```
 
 | 引数 | 中身 |
 |---|---|
-| `--models` | `eval/models.ts` の id をコンマで。チェーンの id（`gpt-6-luna+gpt-6.1-terra`）も書けて、その2つのモデルを流してチェーンの行も出す。省略すると replay 以外の全部 |
+| `--models` | `eval/models.ts` の id をコンマで。省略すると replay 以外の全部 |
 | `--runs` | モデルごとの実行回数。既定 2 |
 | `--suite` | `text`、`receipt`、`expiry`。既定は全部 |
 | `--example` | 自分のデータがあっても例を使う |
@@ -144,24 +142,6 @@ API キーは環境変数で渡す。キーのないモデルはスキップし�
 
 レポートは `eval/reports/<日付>-<時分秒>.md`。D2 の表、ばらつき、レシートの再現率と適合率、期限の (a) と (b) の比較、p95、単価、費用の計算式と前提、間違えたケース（折りたたみ）が入る。
 
-### フォールバックのチェーン
-
-本番では、主のモデルの応答が使えなければ、上位のモデルで1回だけ流し直す。D2 では「主だけ」「上位だけ」「主から上位へのフォールバック」を同じ表で比べる。
-
-チェーンのための API 呼び出しは増やさない。主と上位をそれぞれ `--runs` 回流した結果から、チェーンの結果を組み立てる。
-
-- 組み立て方：suite、ケース、実行の番号 i ごとに、主の i 回目の呼び出しを見る。フォールバックが要るなら、上位の i 回目の呼び出しの応答、採点、失敗を使う。要らなければ主のものを使う。
-- 費用、時間、トークン：フォールバックしたときは、主と上位の両方を足す（どちらも払った）。しなかったときは主だけ。時間は、主を待ってから上位を呼ぶ想定の合計。
-- 実行ごとの結果（正解率）も同じ組み立てなので、ばらつきの幅はモデルと同じ形で出る。
-- フォールバックのトリガー（`score.ts` の `needsFallback`、純粋）：
-  - 応答が suite のスキーマに合わない。API の呼び出しが失敗したときも、応答は空文字なので、これに当たる。
-  - 文章とレシートで、`existing` の参照のどれかが、品目マスタにない `itemId` を指している。`new` の参照は見ない。期限はスキーマだけ。
-  - 中身の正しさ（個数や品目の取り違え）は見ない。本番でも分からないから。
-- フォールバック率：チェーンの行の呼び出しのうち、上位に替えた割合。D2 の表に全体の値、「フォールバック」の節に suite ごとの値を出す。
-- チェーンは、両方のモデルを流したときだけ出す。片方が流れていなければ（API キーがない、`--models` にない）、レポートにスキップの1行を書く。
-- 上位の応答が失敗したときは、チェーンの呼び出しも失敗として数える。そのとき、主に払った費用は平均費用に入らない（成功した呼び出しだけの平均のため）。
-- チェーンは `eval/models.ts` の `FALLBACKS` に1行足す。
-
 ### モデルと単価を直す
 
 `eval/models.ts` の表を直す。`pricedOn` が日付でない行（`unverified`、`sample`）は、レポートに「未確認の値」と出る。着手の日に料金ページ（`pricingUrl`）を見て、単価と日付を入れる。モデルを足すときは、表に1行足す。会社が増えるときだけ `providers.ts` に関数を足す。
@@ -173,12 +153,11 @@ API キーは環境変数で渡す。キーのないモデルはスキップし�
 - ファイル名：文章は `text.<id>`、レシートは `receipt.<ファイル名>`、期限は `expiry.<jsonl の行番号（1から）>`。
 - 中身：`{ "text": "<応答の文字列>", "inputTokens": 0, "outputTokens": 0, "ms": 0 }`。
 - 例の recordings には、わざと間違えた応答（個数違い、既存と new の取り違え、操作の抜け、レシートの二重の行、期限のずれ）を入れてある。数字に意味はない。`example-replay.md` はその結果。
-- `replay-strong` は、`<suite>.<id>.strong.json` を返す、上位のモデル役。チェーンの動きを API なしで確かめるために、`replay` との組（`replay+replay-strong`）を `FALLBACKS` に入れてある。`replay` の recordings には、フォールバックのトリガーに当たる応答を2つ入れてある（`text.example-3`：マスタにない itemId、`expiry.5`：JSON でない文章）。
 
 ### 例のレポートを作り直す
 
 ```sh
-npm run eval -- --models replay+replay-strong --example
+npm run eval -- --models replay --example
 mv eval/reports/<日付>-<時分秒>.md eval/reports/example-replay.md
 ```
 
@@ -196,7 +175,7 @@ npx tsx eval/export-items.ts --db <D1 のデータベース名> [--env <環境�
 
 ## 決めたこと、決めていないこと
 
-- 決めた：採点の定義（上）、D2 の表の形、月の見積もりの前提（仮）、フォールバックのトリガーと費用の数え方（上）。
+- 決めた：採点の定義（上）、D2 の表の形、月の見積もりの前提（仮）。
 - 決めていない：D2（どのモデル、どの合格ライン）。結果を見て決めて、ADR に書く。ADR の番号は 0003 が使用済みなので、次は 0008。
 - 未確認：`models.ts` の単価とモデル名。
 

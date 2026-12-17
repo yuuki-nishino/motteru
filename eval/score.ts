@@ -198,31 +198,6 @@ export function scoreExpiry(expected: LocalDate | null, raw: string): ExpiryScor
 export const expiryRate = (scores: readonly { correct: boolean }[]): number | null =>
 	ratio(scores.filter((s) => s.correct).length, scores.length)
 
-export type FallbackSuite = 'text' | 'receipt' | 'expiry'
-
-const refsOf = (suite: FallbackSuite, raw: string): readonly ItemRef[] | null => {
-	switch (suite) {
-		case 'text': {
-			const outcome = parseOutcome(raw, textProposalSchema)
-			return outcome.kind === 'ok' ? outcome.value.operations.map((op) => op.item) : null
-		}
-		case 'receipt': {
-			const outcome = parseOutcome(raw, receiptProposalSchema)
-			return outcome.kind === 'ok' ? outcome.value.lines.map((line) => line.item) : null
-		}
-		case 'expiry':
-			return parseOutcome(raw, expiryAnswerSchema).kind === 'ok' ? [] : null
-	}
-}
-
-// フォールバックのトリガー。応答がスキーマに合わない、または（文章とレシート）既存の品目の itemId が品目マスタにない。
-// 呼び出しの失敗は raw が空文字なので、解析できない扱いになりフォールバックする。new の参照は見ない。
-export function needsFallback(suite: FallbackSuite, raw: string, knownItemIds: ReadonlySet<string>): boolean {
-	const refs = refsOf(suite, raw)
-	if (refs === null) return true
-	return refs.some((ref) => ref.kind === 'existing' && !knownItemIds.has(ref.itemId))
-}
-
 export const percentile95 = (values: readonly number[]): number | null => {
 	if (values.length === 0) return null
 	const sorted = [...values].sort((a, b) => a - b)

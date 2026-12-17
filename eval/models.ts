@@ -9,8 +9,6 @@ export type Model = {
 	image: boolean
 	pricingUrl: string
 	pricedOn: string
-	// replay だけが使う。recordings/<suite>.<id><recordingSuffix>.json を読む
-	recordingSuffix?: string
 }
 
 export const VENDOR_KEY_ENV: Record<Vendor, string | null> = {
@@ -105,32 +103,7 @@ export const MODELS: readonly Model[] = [
 		pricingUrl: 'https://platform.claude.com/docs/en/about-claude/pricing',
 		pricedOn: 'sample',
 	},
-	{
-		id: 'replay-strong',
-		vendor: 'replay',
-		apiModel: 'replay-strong',
-		usdPerMTokIn: 1,
-		usdPerMTokOut: 5,
-		image: true,
-		pricingUrl: 'https://platform.claude.com/docs/en/about-claude/pricing',
-		pricedOn: 'sample',
-		recordingSuffix: '.strong',
-	},
 ]
-
-// フォールバックのチェーン。primary を先に呼び、応答が使えなければ secondary の応答に替える（トリガーは score.ts の needsFallback）。
-// 追加の API 呼び出しはしない。両方のモデルで流した結果から、チェーンの結果を組み立てる（eval/chain.ts）。
-export type Fallback = { id: string; primary: string; secondary: string }
-
-export const FALLBACKS: readonly Fallback[] = [
-	{ id: 'gpt-6-luna+gpt-6.1-terra', primary: 'gpt-6-luna', secondary: 'gpt-6.1-terra' },
-	{ id: 'replay+replay-strong', primary: 'replay', secondary: 'replay-strong' },
-]
-
-export const findFallback = (id: string): Fallback | undefined => FALLBACKS.find((f) => f.id === id)
-
-export const fallbackLabel = (fallback: Pick<Fallback, 'primary' | 'secondary'>): string =>
-	`${fallback.primary} → ${fallback.secondary}（フォールバック）`
 
 export const findModel = (id: string): Model | undefined => MODELS.find((m) => m.id === id)
 
