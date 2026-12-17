@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { MAX_STOCK_QUANTITY } from './api'
+import { itemNameSchema, MAX_STOCK_QUANTITY } from './api'
 import { localDateSchema } from './ids'
 
 const quantitySchema = z.number().int().min(1).max(MAX_STOCK_QUANTITY)
 
 export const itemRefSchema = z.discriminatedUnion('kind', [
-	z.object({ kind: z.literal('existing'), itemId: z.string().min(1) }),
-	z.object({ kind: z.literal('new'), name: z.string().min(1).max(30), categoryName: z.string() }),
+	z.object({ kind: z.literal('existing'), itemId: z.string().trim().min(1) }),
+	z.object({ kind: z.literal('new'), name: itemNameSchema, categoryName: z.string().trim().min(1) }),
 ])
 export type ItemRef = z.infer<typeof itemRefSchema>
 

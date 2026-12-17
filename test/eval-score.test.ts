@@ -296,12 +296,21 @@ describe('proposal schema', () => {
 		['expiresOn missing', { kind: 'restock', item: milkRef, quantity: 1 }],
 		['existing without itemId', { kind: 'addToList', item: { kind: 'existing' }, quantity: null }],
 		['new with an empty name', { kind: 'addToList', item: { kind: 'new', name: '', categoryName: '日用品' }, quantity: null }],
-		['new with a 31 character name', { kind: 'addToList', item: { kind: 'new', name: 'あ'.repeat(31), categoryName: '日用品' }, quantity: null }],
+		['new with a blank name', { kind: 'addToList', item: { kind: 'new', name: '   ', categoryName: '日用品' }, quantity: null }],
+		['new with a 61 character name', { kind: 'addToList', item: { kind: 'new', name: 'あ'.repeat(61), categoryName: '日用品' }, quantity: null }],
+		['new with a blank categoryName', { kind: 'addToList', item: { kind: 'new', name: 'ティッシュ', categoryName: ' ' }, quantity: null }],
+		['new with an empty categoryName', { kind: 'addToList', item: { kind: 'new', name: 'ティッシュ', categoryName: '' }, quantity: null }],
+		['existing with a blank itemId', { kind: 'addToList', item: { kind: 'existing', itemId: ' ' }, quantity: null }],
 		['consume amount with both fields', { kind: 'consume', item: milkRef, amount: { quantity: 1, all: true } }],
 		['consume amount all false', { kind: 'consume', item: milkRef, amount: { all: false } }],
 		['consume without amount', { kind: 'consume', item: milkRef }],
 	])('rejects an operation with %s', (_label, operation) => {
 		expect(operationSchema.safeParse(operation).success).toBe(false)
+	})
+
+	it('accepts a new name of exactly 60 characters, like the item form', () => {
+		const item = { kind: 'new', name: 'あ'.repeat(60), categoryName: '日用品' }
+		expect(operationSchema.safeParse({ kind: 'addToList', item, quantity: null }).success).toBe(true)
 	})
 
 	it('rejects a proposal without operations', () => {
@@ -324,8 +333,8 @@ describe('parseOutcome', () => {
 		['a fenced code block', `\`\`\`json\n${json}\n\`\`\``],
 		['prose with braces before the object', `Here is the {proposal}:\n${json}`],
 		['prose with braces after the object', `${json}\n(補足: {all:true} で表した)`],
-		['braces inside a JSON string', respond([{ kind: 'addToList', item: { kind: 'new', name: 'a}b{', categoryName: '' }, quantity: null }])],
-		['a brace in a string with an escaped quote', respond([{ kind: 'addToList', item: { kind: 'new', name: 'a"}b', categoryName: '' }, quantity: null }])],
+		['braces inside a JSON string', respond([{ kind: 'addToList', item: { kind: 'new', name: 'a}b{', categoryName: '日用品' }, quantity: null }])],
+		['a brace in a string with an escaped quote', respond([{ kind: 'addToList', item: { kind: 'new', name: 'a"}b', categoryName: '日用品' }, quantity: null }])],
 		['a leading object that is not the proposal', `{"note": "x"}\n${json}`],
 	])('finds the proposal in %s', (_label, raw) => {
 		expect(parse(raw)).toBe('ok')

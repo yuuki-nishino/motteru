@@ -11,7 +11,7 @@ const categoryNames = (master: readonly MasterItem[]): string =>
 
 const ITEM_REF_RULES = `品目の指し方（item）は次の2通り。
 - 品目マスタにある品目: {"kind":"existing","itemId":"<マスタの id>"}
-- 品目マスタにない品目: {"kind":"new","name":"<30字以内の品目名>","categoryName":"<カテゴリ名>"}
+- 品目マスタにない品目: {"kind":"new","name":"<60字以内の品目名>","categoryName":"<カテゴリ名>"}
 マスタにある品目は、表記が違っていても（例: 「たまご」と「卵」）必ず existing にして、マスタの id を使う。id は作らない。`
 
 const baseRules = (master: readonly MasterItem[], today: LocalDate) => `今日は ${today} です。
