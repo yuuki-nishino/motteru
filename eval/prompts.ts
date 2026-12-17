@@ -22,7 +22,9 @@ ${masterLines(master)}
 
 新しい品目のカテゴリ名は、次のどれかにします: ${categoryNames(master)}
 
-${ITEM_REF_RULES}`
+${ITEM_REF_RULES}
+
+個数は買うときのまとまり（パック、袋、本、箱など）で数える。「10コ入り」のような中身の数は個数にしない。`
 
 export function textPrompt(master: readonly MasterItem[], today: LocalDate, text: string): Prompt {
 	return {
@@ -36,7 +38,10 @@ operations の要素は次の3種類。
   expiresOn は、今日を購入日として、その品目の一般的な日持ちから推定する。期限がないもの（日用品など）は null。
 - 使った・食べた・使い切った: {"kind":"consume","item":<item>,"amount":{"quantity":<1〜999の整数>} または {"all":true}}
   「使い切った」「なくなった」は {"all":true}。
-- 買い物リストに入れる: {"kind":"addToList","item":<item>,"quantity":<1〜999の整数> または null}
+- 買い物リストに入れる・これから買う予定: {"kind":"addToList","item":<item>,"quantity":<1〜999の整数> または null}
+動詞がなく品目と個数を並べただけの入力（例: 「豚バラ1パックとピーマン2個」）は、買ったものとして restock にする。
+まとまりの中身を一部だけ使った（例: 6個入りのプリンを2個食べた）は操作にしない。まとまりを使い切ったときだけ consume にする。
+使い切ったことと、リストに入れてほしいことが両方書いてあれば、両方の操作を出す。
 個数が書かれていないときは、restock と consume は 1、addToList は null にする。
 1つの文に複数の操作があれば、書かれた順にすべて並べる。操作がなければ operations は空の配列。`,
 		user: text,
