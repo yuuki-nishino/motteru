@@ -1,9 +1,11 @@
 import { itemIdSchema } from '../../shared/ids'
-import { itemRequestSchema, itemStoreRequestSchema } from '../../shared/api'
+import { expiryEstimateResponseSchema, itemRequestSchema, itemStoreRequestSchema } from '../../shared/api'
 import type { HouseholdScope } from '../auth/scope'
+import { estimateExpiry } from '../ai/estimateExpiry'
 import { archiveItem, changeItemStore, createItem, updateItem, type ItemWriteResult } from '../commands/items'
 import { getInventory, getItemDetail } from '../db/repo/inventory'
 import type { Ctx } from './route'
+import { aiFor } from './proposals'
 
 const failure = (c: Ctx, result: Exclude<ItemWriteResult, { kind: 'ok' }>) =>
 	c.json({ error: result.kind === 'notFound' ? 'not_found' : result.kind }, 404)
@@ -50,4 +52,13 @@ export async function getItemRoute(c: Ctx, scope: HouseholdScope) {
 	if (!id.success) return c.json({ error: 'not_found' }, 404)
 	const detail = await getItemDetail(c.var.db, scope, id.data)
 	return detail ? c.json(detail) : c.json({ error: 'not_found' }, 404)
+}
+
+export async function getExpiryEstimateRoute(c: Ctx, scope: HouseholdScope) {
+	const id = itemIdSchema.safeParse(c.req.param('id'))
+	if (!id.success) return c.json({ error: 'not_found' }, 404)
+	const ai = await aiFor(c).catch(() => null)
+	if (!ai) return c.json({ error: 'invalid_request' }, 400)
+	const estimate = await estimateExpiry(c.var.db, scope, ai, id.data, c.var.deps.now())
+	return estimate ? c.json(expiryEstimateResponseSchema.parse(estimate)) : c.json({ error: 'not_found' }, 404)
 }

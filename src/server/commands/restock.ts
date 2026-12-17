@@ -5,7 +5,8 @@ import { type StockSource, todayInTokyo } from '../../shared/stock'
 import type { HouseholdScope } from '../auth/scope'
 import type { Db } from '../db/client'
 import { item, lot, shoppingListEntry, stockEvent, stockEventLine } from '../db/schema'
-import { findDuplicate, quantitiesQuery, withZeros } from './stockSupport'
+import { learnShelfLife, shelfLifeBetween } from '../db/repo/shelfLife'
+import { type Statements, findDuplicate, quantitiesQuery, withZeros } from './stockSupport'
 
 export type RestockInput = {
 	requestId: string
@@ -34,6 +35,7 @@ export async function restock(
 	const lotId = newLotId()
 	const openEntry = (entryId: ShoppingListEntryId) =>
 		sql`EXISTS (SELECT 1 FROM shopping_list_entry AS guard WHERE guard.household_id = item.household_id AND guard.item_id = item.id AND guard.id = ${entryId} AND guard.state = 'open')`
+	const purchasedOn = input.purchasedOn ?? todayInTokyo(now)
 	try {
 		const results = await db.batch([
 			db.insert(stockEvent).values({
@@ -53,7 +55,7 @@ export async function restock(
 						initialQuantity: sql<number>`${input.quantity}`.as('initial_quantity'),
 						remaining: sql<number>`${input.quantity}`.as('remaining'),
 						expiresOn: sql<string | null>`${input.expiresOn}`.as('expires_on'),
-						purchasedOn: sql<string>`${input.purchasedOn ?? todayInTokyo(now)}`.as('purchased_on'),
+						purchasedOn: sql<string>`${purchasedOn}`.as('purchased_on'),
 						createdAt: sql<string>`${at}`.as('created_at'),
 					})
 					.from(item)
@@ -84,9 +86,10 @@ export async function restock(
 						eq(shoppingListEntry.state, 'open'),
 					),
 				),
+			...(input.expiresOn ? [learnShelfLife(db, scope, input.itemId, shelfLifeBetween(purchasedOn, input.expiresOn))] : []),
 			quantitiesQuery(db, scope, [input.itemId]),
-		])
-		return { kind: 'ok', items: withZeros([input.itemId], results[4]) }
+		] as unknown as Statements)
+		return { kind: 'ok', items: withZeros([input.itemId], results[results.length - 1] as StockedItemDto[]) }
 	} catch (error) {
 		const duplicate = await findDuplicate(db, scope, input.requestId)
 		if (duplicate) return { kind: 'duplicate', items: duplicate }

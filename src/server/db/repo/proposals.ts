@@ -33,7 +33,7 @@ export const loadProposalItems = (db: Db, scope: HouseholdScope, ids: readonly I
 				.leftJoin(store, and(eq(store.householdId, item.householdId), eq(store.id, item.usualStoreId)))
 				.where(and(eq(item.householdId, scope.householdId), isNull(item.archivedAt), sql`${item.id} IN ${inIds(ids)}`))
 
-export type AiUsageRow = { kind: 'text' | 'receipt' | 'transcribe'; model: string; inputTokens: number; outputTokens: number; costMicroYen: number }
+export type AiUsageRow = { kind: 'text' | 'receipt' | 'transcribe' | 'expiry'; model: string; inputTokens: number; outputTokens: number; costMicroYen: number }
 
 export async function recordAiUsage(db: Db, householdId: HouseholdId, row: AiUsageRow, now: Date): Promise<void> {
 	await db.insert(aiUsage).values({ id: newAiUsageId(), householdId, ...row, createdAt: toInstant(now) })

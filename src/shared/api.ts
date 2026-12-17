@@ -282,3 +282,9 @@ export const shoppingErrorSchema = z.discriminatedUnion('error', [
 	z.object({ error: z.literal('alreadyBought') }),
 ])
 export type ShoppingError = z.infer<typeof shoppingErrorSchema>
+
+export const expiryEstimateResponseSchema = z.object({
+	expiresOn: localDateSchema.nullable(),
+	source: z.enum(['learned', 'ai', 'none']),
+})
+export type ExpiryEstimateResponse = z.infer<typeof expiryEstimateResponseSchema>

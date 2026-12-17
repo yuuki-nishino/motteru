@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { LocalDate } from '../src/shared/ids'
 import { localDateSchema } from '../src/shared/ids'
 import {
+	expiryAnswerSchema,
 	type ItemRef,
 	type Operation,
 	parseJsonObject,
@@ -165,8 +166,6 @@ export function scoreExpiryDate(expected: LocalDate | null, predicted: LocalDate
 	if (expected === null || predicted === null) return expected === predicted
 	return Math.abs(daysLeft(predicted, expected)) <= EXPIRY_TOLERANCE_DAYS
 }
-
-const expiryAnswerSchema = z.object({ expiresOn: localDateSchema.nullable() })
 
 export function scoreExpiry(expected: LocalDate | null, raw: string): ExpiryScore {
 	const outcome = parseJsonObject(raw, expiryAnswerSchema)

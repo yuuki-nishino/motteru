@@ -81,4 +81,6 @@ export function parseJsonObject<T>(raw: string, schema: z.ZodType<T>): Outcome<T
 	return { kind: 'unparseable', reason: '案のスキーマに合う JSON のオブジェクトがない' }
 }
 
+export const expiryAnswerSchema = z.object({ expiresOn: localDateSchema.nullable() })
+
 export const parseProposal = (raw: string): Outcome<TextProposal> => parseJsonObject(raw, textProposalSchema)

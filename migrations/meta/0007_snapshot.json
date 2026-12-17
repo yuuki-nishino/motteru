@@ -94,7 +94,7 @@
       "checkConstraints": {
         "ai_usage_kind": {
           "name": "ai_usage_kind",
-          "value": "\"ai_usage\".\"kind\" IN ('text', 'receipt', 'transcribe')"
+          "value": "\"ai_usage\".\"kind\" IN ('text', 'receipt', 'transcribe', 'expiry')"
         },
         "ai_usage_counts": {
           "name": "ai_usage_counts",

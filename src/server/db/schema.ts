@@ -117,6 +117,7 @@ export const item = sqliteTable(
 		categoryId: text().$type<CategoryId>().notNull(),
 		usualStoreId: text().$type<StoreId>(),
 		minQuantity: integer(),
+		shelfLifeDays: integer(),
 		barcode: text(),
 		createdAt: text().$type<Instant>().notNull(),
 		updatedAt: text().$type<Instant>().notNull(),
@@ -135,6 +136,7 @@ export const item = sqliteTable(
 			.on(t.householdId, t.id, t.name, t.unit, t.minQuantity)
 			.where(sql`${t.minQuantity} IS NOT NULL AND ${t.archivedAt} IS NULL`),
 		check('item_min_quantity', sql`${t.minQuantity} IS NULL OR ${t.minQuantity} >= 1`),
+		check('item_shelf_life_days', sql`${t.shelfLifeDays} IS NULL OR ${t.shelfLifeDays} = -1 OR ${t.shelfLifeDays} BETWEEN 0 AND 3650`),
 	],
 )
 
@@ -296,7 +298,7 @@ export const aiUsage = sqliteTable(
 			.$type<HouseholdId>()
 			.notNull()
 			.references(() => household.id),
-		kind: text().$type<'text' | 'receipt' | 'transcribe'>().notNull(),
+		kind: text().$type<'text' | 'receipt' | 'transcribe' | 'expiry'>().notNull(),
 		model: text().notNull(),
 		inputTokens: integer().notNull(),
 		outputTokens: integer().notNull(),
@@ -305,7 +307,7 @@ export const aiUsage = sqliteTable(
 	},
 	(t) => [
 		index('ai_usage_household_created').on(t.householdId, t.createdAt),
-		check('ai_usage_kind', sql`${t.kind} IN ('text', 'receipt', 'transcribe')`),
+		check('ai_usage_kind', sql`${t.kind} IN ('text', 'receipt', 'transcribe', 'expiry')`),
 		check('ai_usage_counts', sql`${t.inputTokens} >= 0 AND ${t.outputTokens} >= 0 AND ${t.costMicroYen} >= 0`),
 	],
 )

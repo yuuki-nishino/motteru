@@ -183,6 +183,7 @@ type Item = {
 	categoryId: CategoryId
 	usualStoreId: StoreId | null // null は「店未設定」
 	minQuantity: PositiveCount | null // null なら必需品ではない。DB の CHECK で 1 以上
+	shelfLife: ShelfLife         // 補充の期限の初期値に使う日持ち。品目の API には出さない（下の「日持ちの学習」）
 	barcode: string | null       // v1 では画面にも API にも出さない。世帯の中で一意
 	createdAt: Instant
 	updatedAt: Instant
@@ -192,7 +193,21 @@ type Item = {
 
 `item` は `(household_id, id)` の一意制約を持ち、`(household_id, category_id)` と `(household_id, usual_store_id)` の複合外部キーで `category` と `store` を指す。`usual_store_id` が null のときは SQLite が外部キーを検査しないので、店未設定でも入る。別の世帯のカテゴリや店は、DB が拒否する。
 
-期限の推定に使う列（品目ごとの目安日数など）は、AI の評価 PR の結果で足すかどうかを決める。
+### 日持ちの学習（PR8）
+
+補充の期限の初期値のために、品目ごとに日持ちを覚える。列は `item.shelf_life_days INTEGER NULL`（`migrations/0008_item_shelf_life.sql`）。CHECK は `shelf_life_days IS NULL OR shelf_life_days = -1 OR shelf_life_days BETWEEN 0 AND 3650`。リポジトリの境界（`db/repo/shelfLife.ts`）で次の型にして、`-1` は外に出さない。
+
+```ts
+type ShelfLife = { kind: 'unknown' } | { kind: 'none' } | { kind: 'days'; days: number }
+// NULL = unknown、-1 = none（期限がない品目）、0〜3650 = days
+```
+
+- 覚える：期限つきの補充を書くところ（`restock`、`checkShoppingEntry`（`restock` を呼ぶ）、`applyProposal`）は、同じ batch で、その品目の `shelf_life_days` を `expiresOn − purchasedOn`（0〜3650 に丸める）にする。人が期限を空にした補充は変えない。`applyProposal` は、同じ品目に期限つきの補充が複数あれば、書かれた順で最後のものを使う。`adjustLot`（ロットの期限の直し）では覚えない。
+- AI が答えたとき：`GET /api/items/:id/expiry-estimate` が `unknown` の品目に1回だけ AI を呼び、答え（日付なら今日からの日数、`null` なら `-1`）を `shelf_life_days IS NULL` のときだけ書く。呼んでいる間に人の補充が先に覚えさせていたら、そちらが残る。
+
+`ai_usage.kind` に `'expiry'` を足した（`0007` は未リリースだったので、その場で直した）。
+
+
 
 ### カテゴリ・店・品目のコマンド（PR3 で実装）
 
@@ -274,7 +289,7 @@ I3 は、`takes`（`restock` では1つのロット）という1つの値から�
 
 | コマンド | 結果 | batch の中身 |
 |---|---|---|
-| `restock(itemId, quantity, expiresOn, purchasedOn?, requestId, source)` | `ok` / `duplicate`（どちらも `items: { itemId, quantity }[]`）、`itemNotFound` | event の insert、lot の `INSERT ... SELECT ... FROM item WHERE id = ? AND household_id = ? AND archived_at IS NULL`、`+quantity` の行の insert、品目の個数の SELECT。品目が世帯になければ（アーカイブ済み、別の世帯を含む）lot の行ができず、行の外部キーが失敗して batch ごと戻る。そのあとに、同じ品目の `open` な買い物リスト項目を `bought` にする UPDATE（PR6、下の `restock`（変更））を置く |
+| `restock(itemId, quantity, expiresOn, purchasedOn?, requestId, source)` | `ok` / `duplicate`（どちらも `items: { itemId, quantity }[]`）、`itemNotFound` | event の insert、lot の `INSERT ... SELECT ... FROM item WHERE id = ? AND household_id = ? AND archived_at IS NULL`、`+quantity` の行の insert、`expiresOn` があれば品目の `shelf_life_days` を `expiresOn − purchasedOn` にする UPDATE（上の「日持ちの学習」）、品目の個数の SELECT。品目が世帯になければ（アーカイブ済み、別の世帯を含む）lot の行ができず、行の外部キーが失敗して batch ごと戻る。そのあとに、同じ品目の `open` な買い物リスト項目を `bought` にする UPDATE（PR6、下の `restock`（変更））を置く |
 | `consume(requestId, source, lines: { itemId, amount: { quantity } \| { all: true } }[])` | `ok` / `duplicate`（`items`）、`itemNotFound`、`insufficient_stock { itemId, available }`、`conflict` | 1つのイベントに全行をまとめる。event の insert、ロットごとの `UPDATE lot SET remaining = remaining - ? WHERE id = ? AND household_id = ?`、ロットごとの行（`-take`）の insert、個数の SELECT |
 | `adjustLot(lotId, remaining, expiresOn, requestId)` | `ok` / `duplicate`（`itemId`）、`lotNotFound`、`conflict` | 個数が変わるとき：event の insert、`INSERT ... SELECT ? - remaining FROM lot WHERE id = ?`（delta を batch の中で計算）、`UPDATE lot SET remaining, expires_on`。個数が同じで期限だけ変わるとき：行を持たない event の insert（requestId の記録用。台帳には影響しない）と `UPDATE lot SET expires_on`。どちらも先に requestId を調べ、すでにあれば `duplicate` にする。アーカイブ済みの品目のロットは `lotNotFound` |
 
@@ -414,7 +429,7 @@ type ShoppingListEntry = {
 type AiUsage = {
 	id: AiUsageId
 	householdId: HouseholdId
-	kind: 'text' | 'receipt' | 'transcribe'
+	kind: 'text' | 'receipt' | 'transcribe' | 'expiry'
 	model: string
 	inputTokens: number
 	outputTokens: number
@@ -423,7 +438,7 @@ type AiUsage = {
 }
 ```
 
-`ai_usage` 表（`migrations/0007_ai_usage.sql`）は `(household_id, created_at)` にインデックスを持つ。`POST /api/proposals/text` が、AI の呼び出しが返ったあとに必ず1行書く。応答が使えない形でも書く。呼び出しが例外で終わったとき（ネットワーク、タイムアウト、HTTP エラー）は書かない。ステージングの E2E 用の応答（`x-e2e-ai-reply`）は、`model` が `e2e-replay`、トークンと費用が 0 の行を書く。`costMicroYen` は `src/server/ai/model.ts` の単価と為替（155円/USD）で、`round(155 × (入力 × 0.10 + 出力 × 0.50))`。流れとデータの形は [proposals.md](proposals.md)。
+`ai_usage` 表（`migrations/0007_ai_usage.sql`）は `(household_id, created_at)` にインデックスを持つ。`POST /api/proposals/text`（`kind: 'text'`）と `GET /api/items/:id/expiry-estimate`（`kind: 'expiry'`）が、AI の呼び出しが返ったあとに必ず1行書く。応答が使えない形でも書く。呼び出しが例外で終わったとき（ネットワーク、タイムアウト、HTTP エラー）は書かない。ステージングの E2E 用の応答（`x-e2e-ai-reply`）は、`model` が `e2e-replay`、トークンと費用が 0 の行を書く。`costMicroYen` は `src/server/ai/model.ts` の単価と為替（155円/USD）で、`round(155 × (入力 × 0.10 + 出力 × 0.50))`。流れとデータの形は [proposals.md](proposals.md)。
 
 ## 不変条件
 
@@ -539,6 +554,7 @@ PR8 の表。
 | `POST /api/proposals/text` | household（`caller-scoped`、`denialBody`）。本文 `{ text }`（trim して1〜500字）。200 `ProposalResponse`（`{ operations, items }`、`src/shared/proposalApi.ts`）。AI の応答が案の形でない、または品目マスタにない `existing` の品目 ID を指していれば 422 `{ error: 'unparseable' }`（別の世帯の品目 ID も同じ）。AI の呼び出しが例外で終われば 502 `{ error: 'ai_unavailable' }`。在庫も買い物リストも変えない。ヘッダー `x-e2e-login-secret` が合うときだけ、ヘッダー `x-e2e-ai-reply`（UTF-8 の応答を base64 にした文字列）をそのまま応答に使い、OpenAI を呼ばない |
 | `POST /api/proposals/apply` | household（`denial: () => '/api/proposals/apply'`、`denialBody`）。本文 `ApplyProposalRequest`（`{ requestId, source: 'text', newItems, operations }`、操作は1〜100件）。200 `{ items: [{ itemId, quantity }] }`（操作が指した品目の今の個数）。別の世帯の品目、アーカイブ済みの品目、別の世帯のカテゴリは 404 `{ error: 'itemNotFound' }`。足りなければ 409 `insufficient_stock`、競り負けが続けば 409 `conflict`。同じ `requestId` の再送は 200（個数は今の値） |
 | `GET /api/ai-usage` | household（`caller-scoped`）。200 `{ calls, costMicroYen }`。Asia/Tokyo の月初から今までの、呼んだ世帯の `ai_usage` の合計 |
+| `GET /api/items/:id/expiry-estimate` | household（`denial: (v) => '/api/items/' + v.itemId + '/expiry-estimate'`）。200 `{ expiresOn: LocalDate \| null, source: 'learned' \| 'ai' \| 'none' }`（`expiryEstimateResponseSchema`）。品目が世帯になく、またはアーカイブ済みなら 404 `not_found`。流れは [proposals.md](proposals.md) の「期限の初期値」 |
 
 ステージングだけ、環境変数 `EXPOSE_D1_ROWS=1` で、レスポンスに `x-d1-rows-read`（その1リクエストで D1 が読んだ行数）が付く。`db/meter.ts` が D1 のバインディングを包んで数える。
 
@@ -556,7 +572,7 @@ src/server/        Hono の Worker
   db/meter.ts      D1 の読み取り行数を数える（ステージングだけ）
   commands/        上の表のコマンド
   routes/          HTTP のルート。index.ts がルート表、route.ts が guard。入力を zod で解析してコマンドを呼ぶだけにする
-  ai/              外部の AI API の呼び出し。model.ts（`AiClient` の型、モデル名と単価、`costMicroYen`）、openai.ts（Chat Completions を `fetch` で呼ぶ `AiClient`）、prompt.ts（文章の案のプロンプト。eval/ も同じものを読む）、proposeText.ts（品目マスタを読み、AI を呼び、`ai_usage` を書き、応答を `parseProposal` で読む）
+  ai/              外部の AI API の呼び出し。model.ts（`AiClient` の型、モデル名と単価、`costMicroYen`）、openai.ts（Chat Completions を `fetch` で呼ぶ `AiClient`）、prompt.ts（文章の案と期限の推定のプロンプト。eval/ も同じものを読む）、proposeText.ts（品目マスタを読み、AI を呼び、`ai_usage` を書き、応答を `parseProposal` で読む）、estimateExpiry.ts（品目の日持ちから期限の初期値を返し、なければ AI に1回聞いて覚える）
 src/web/           React の SPA
   screens/         モックの画面ごとに1つ
 migrations/        drizzle-kit が出す SQL（番号は 0000 から）

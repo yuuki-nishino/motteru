@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { MAX_STOCK_QUANTITY, type ShoppingEntryDto } from '../../shared/api'
-import { checkShopping } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import { type ExpiryEstimateResponse, MAX_STOCK_QUANTITY, type ShoppingEntryDto } from '../../shared/api'
+import { checkShopping, fetchExpiryEstimate } from '../api'
 import { FAILED_MESSAGE, shoppingErrorMessage } from '../format'
 
 type Props = {
@@ -13,9 +13,27 @@ type Props = {
 export function ShoppingCheck({ entry, storeName, onDone, onCancel }: Props) {
 	const [quantity, setQuantity] = useState(entry.quantity)
 	const [expiresOn, setExpiresOn] = useState('')
+	const [estimating, setEstimating] = useState(true)
+	const [applied, setApplied] = useState<ExpiryEstimateResponse['source'] | null>(null)
+	const typed = useRef(false)
 	const [requestId] = useState(() => crypto.randomUUID())
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string | null>(null)
+
+	useEffect(() => {
+		let live = true
+		fetchExpiryEstimate(entry.itemId)
+			.then((estimate) => {
+				if (!live || typed.current || estimate.expiresOn === null) return
+				setExpiresOn(estimate.expiresOn)
+				setApplied(estimate.source)
+			})
+			.catch(() => undefined)
+			.finally(() => live && setEstimating(false))
+		return () => {
+			live = false
+		}
+	}, [entry.itemId])
 
 	async function submit() {
 		setBusy(true)
@@ -72,8 +90,22 @@ export function ShoppingCheck({ entry, storeName, onDone, onCancel }: Props) {
 				</div>
 				<div className="field">
 					<label htmlFor="check-expires">期限（空なら期限なし）</label>
-					<input id="check-expires" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
-					<span className="sub">パッケージの日付を入れてください。あとで在庫から直すこともできます</span>
+					<input
+						id="check-expires"
+						type="date"
+						value={expiresOn}
+						onChange={(e) => {
+							typed.current = true
+							setApplied(null)
+							setExpiresOn(e.target.value)
+						}}
+					/>
+					<span className="sub">
+						{estimating
+							? '期限を推定中…'
+							: 'パッケージの日付を入れてください。あとで在庫から直すこともできます'}
+						{applied && <span className="ai">{applied === 'ai' ? 'AI推定' : '前回から'}</span>}
+					</span>
 				</div>
 				<div className="actions">
 					<button className="btn grow" type="button" disabled={busy} onClick={onCancel}>

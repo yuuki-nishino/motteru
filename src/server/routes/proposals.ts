@@ -18,7 +18,7 @@ const decodeBase64Utf8 = (value: string): string => {
 }
 
 // ステージングの E2E は、記録した応答をヘッダで渡す。秘密が合うときだけ、OpenAI を呼ばずにそれを使う。
-async function aiFor(c: Ctx): Promise<AiClient> {
+export async function aiFor(c: Ctx): Promise<AiClient> {
 	const header = c.req.header(E2E_REPLY_HEADER)
 	if (header === undefined || !(await hasTestSecret(c))) return c.var.deps.ai(c.env)
 	const text = decodeBase64Utf8(header)

@@ -2,6 +2,7 @@ import {
 	type AcceptInvitationError,
 	type AdjustLotRequest,
 	type ConsumeLine,
+	type ExpiryEstimateResponse,
 	type ItemDetailResponse,
 	type ItemRequest,
 	type MeResponse,
@@ -14,6 +15,7 @@ import {
 	addToShoppingResponseSchema,
 	categorySchema,
 	createInvitationResponseSchema,
+	expiryEstimateResponseSchema,
 	householdResponseSchema,
 	householdSchema,
 	homeResponseSchema,
@@ -254,3 +256,16 @@ export async function applyProposal(request: ApplyProposalRequest): Promise<Stoc
 }
 
 export const fetchAiUsage = (): Promise<AiUsageResponse> => sendJson('GET', '/api/ai-usage', aiUsageResponseSchema)
+
+// シートを開くたびに1回。開発の StrictMode が effect を2回走らせても、飛んでいる間は同じ呼び出しを使う。
+const estimatesInFlight = new Map<string, Promise<ExpiryEstimateResponse>>()
+
+export function fetchExpiryEstimate(itemId: string): Promise<ExpiryEstimateResponse> {
+	const pending = estimatesInFlight.get(itemId)
+	if (pending) return pending
+	const request = sendJson('GET', `/api/items/${itemId}/expiry-estimate`, expiryEstimateResponseSchema).finally(() =>
+		estimatesInFlight.delete(itemId),
+	)
+	estimatesInFlight.set(itemId, request)
+	return request
+}

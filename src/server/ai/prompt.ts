@@ -51,3 +51,13 @@ operations の要素は次の3種類。
 		user: text,
 	}
 }
+
+export function expiryPrompt(itemName: string, categoryName: string, purchasedOn: LocalDate): Prompt {
+	return {
+		system: `家で保管する食品や日用品の消費期限・賞味期限を推定します。JSON のオブジェクトだけを返してください。説明やコードブロックは書きません。
+
+返す形: {"expiresOn":"YYYY-MM-DD"}
+購入日から、一般的な未開封の日持ちを足した日付にする。期限がないもの（洗剤など）は {"expiresOn":null}。`,
+		user: `品目: ${itemName}\nカテゴリ: ${categoryName}\n購入日: ${purchasedOn}`,
+	}
+}

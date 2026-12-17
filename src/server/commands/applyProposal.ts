@@ -25,6 +25,7 @@ import {
 import { MAX_STOCK_QUANTITY } from '../../shared/api'
 import type { HouseholdScope } from '../auth/scope'
 import type { Db } from '../db/client'
+import { learnShelfLife, shelfLifeBetween } from '../db/repo/shelfLife'
 import { category, item, lot, shoppingListEntry, stockEvent, stockEventLine } from '../db/schema'
 import {
 	MAX_RETRIES,
@@ -62,6 +63,8 @@ export type Plan = {
 	}[]
 	// 反映前からあるロットから使う個数。1ロット1件。
 	takes: { itemId: ItemId; lotId: LotId; take: number }[]
+	// 期限つきの補充を覚えさせる。品目ごとに、書かれた順で最後の期限つきの補充の日数。
+	shelfLives: { itemId: ItemId; days: number }[]
 	listAdds: { itemId: ItemId; quantity: number }[]
 	itemIds: ItemId[]
 }
@@ -111,6 +114,7 @@ export function planApply(
 	const planned = new Map<LotId, Plan['restocks'][number]>()
 	const takeByLot = new Map<LotId, Plan['takes'][number]>()
 	const listWanted = new Map<ItemId, number | null>()
+	const shelfLives = new Map<ItemId, number>()
 
 	for (const op of input.operations) {
 		const itemId = resolve(op.kind === 'consume' ? { kind: 'existing', itemId: op.itemId } : op.item)
@@ -121,6 +125,7 @@ export function planApply(
 			const lotId = makeId.lot()
 			const restocked = { itemId, lotId, quantity: op.quantity, consumed: 0, expiresOn: op.expiresOn, purchasedOn: today }
 			restocks.push(restocked)
+			if (op.expiresOn) shelfLives.set(itemId, shelfLifeBetween(today, op.expiresOn))
 			planned.set(lotId, restocked)
 			current.lots.push({ id: lotId, remaining: op.quantity, expiresOn: op.expiresOn, purchasedOn: today, createdAt: at })
 		} else if (op.kind === 'consume') {
@@ -152,7 +157,14 @@ export function planApply(
 		return { itemId, quantity: clampQuantity(quantity ?? listQuantity(after, current?.minQuantity ?? null)) }
 	})
 
-	return { createItems, restocks, takes: [...takeByLot.values()], listAdds, itemIds: [...itemIds] }
+	return {
+		createItems,
+		restocks,
+		takes: [...takeByLot.values()],
+		shelfLives: [...shelfLives].map(([itemId, days]) => ({ itemId, days })),
+		listAdds,
+		itemIds: [...itemIds],
+	}
 }
 
 export type ApplyResult =
@@ -316,6 +328,7 @@ export async function applyProposal(
 					reason: 'consume',
 				}),
 			),
+			...plan.shelfLives.map(({ itemId, days }) => learnShelfLife(db, scope, itemId, days)),
 			...(restockedItemIds.length === 0
 				? []
 				: [

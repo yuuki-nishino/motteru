@@ -4,7 +4,7 @@ import { createCategoryRoute, deleteCategoryRoute, renameCategoryRoute } from '.
 import { getHomeRoute } from './home'
 import { createHouseholdRoute, getHouseholdRoute, renameHouseholdRoute } from './household'
 import { acceptInvitationRoute, createInvitationRoute, revokeInvitationRoute } from './invitations'
-import { archiveItemRoute, changeItemStoreRoute, createItemRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
+import { archiveItemRoute, changeItemStoreRoute, createItemRoute, getExpiryEstimateRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
 import { getMe } from './me'
 import { aiUsageRoute, applyProposalRoute, textProposalRoute } from './proposals'
 import type { RouteDef } from './route'
@@ -77,6 +77,13 @@ export const routes: readonly RouteDef[] = [
 		access: 'household',
 		denial: (v) => `/api/items/${v.itemId}`,
 		handler: getItemRoute,
+	},
+	{
+		method: 'GET',
+		path: '/api/items/:id/expiry-estimate',
+		access: 'household',
+		denial: (v) => `/api/items/${v.itemId}/expiry-estimate`,
+		handler: getExpiryEstimateRoute,
 	},
 	{
 		method: 'PUT',
