@@ -54,6 +54,16 @@ export const MODELS: readonly Model[] = [
 		pricedOn: '2026-12-17',
 	},
 	{
+		id: 'gpt-6.1-terra',
+		vendor: 'openai',
+		apiModel: 'gpt-6.1-terra',
+		usdPerMTokIn: 1,
+		usdPerMTokOut: 5,
+		image: true,
+		pricingUrl: 'https://developers.openai.com/api/docs/pricing',
+		pricedOn: '2026-12-17',
+	},
+	{
 		id: 'gpt-5.4-nano',
 		vendor: 'openai',
 		apiModel: 'gpt-5.4-nano',
