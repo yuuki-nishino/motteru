@@ -25,7 +25,8 @@ const label = option('label', 'run')
 const ROUNDS = Number(option('rounds', '5'))
 const outFile = option('out', '')
 const GAP_MS = Number(option('gap', '1500'))
-const MAX_ATTEMPTS = 3
+const SETTLE_MS = Number(option('settle', '30000')) // デプロイのあと、古いバージョンの isolate がリクエストを受けなくなるまで待つ
+const MAX_ATTEMPTS = Number(option('attempts', '4'))
 const runId = Math.random().toString(36).slice(2, 8)
 
 const SEED_SUBJECT = 'cold-cpu'
@@ -293,36 +294,39 @@ async function main() {
 	try {
 		// tail は接続しても数十秒は取りこぼすので、続けて4回拾えるまで待つ。
 		let streak = 0
-		for (let i = 0; i < 60 && streak < 4; i++) {
+		for (let i = 0; i < 60 && streak < 6; i++) {
 			const cc = `${runId}-ready-${i}`
 			await api(`/api/me?cc=${cc}`, { cookie })
 			streak = (await tail.waitFor(cc, 2000)) ? streak + 1 : 0
 			await new Promise((r) => setTimeout(r, 1000))
 		}
-		if (streak < 4) throw new Error('wrangler tail did not connect')
+		if (streak < 6) throw new Error('wrangler tail did not connect')
 		const all: Sample[] = []
+		const everyAttempt: Sample[] = []
 		let discarded = 0
 		for (let n = 1; n <= ROUNDS; n++) {
 			for (let attempt = 1; ; attempt++) {
 				let deployed: string | null = null
 				if (!flag('no-deploy')) {
 					deployed = await deploy()
-					await new Promise((r) => setTimeout(r, 8000))
+					await new Promise((r) => setTimeout(r, SETTLE_MS))
 				}
 				const samples = await round(n, cookie, steps, tail, deployed)
+				everyAttempt.push(...samples.map((s) => ({ ...s, round: n * 10 + attempt })))
 				const complete = samples.every((s) => s.cpu !== null && s.fresh)
 				if (complete || attempt === MAX_ATTEMPTS) {
 					all.push(...samples)
 					break
 				}
 				discarded++
-				console.warn(`round ${n} attempt ${attempt}: ${samples.filter((s) => s.cpu === null).length} tail events missing, ${samples.filter((s) => !s.fresh).length} on an older version; redoing`)
+				const missing = samples.filter((s) => s.cpu === null).map((s) => `${s.step.split(' ')[1]}:${s.phase}`)
+				console.warn(`round ${n} attempt ${attempt}: tail events missing [${missing.join(' ')}], ${samples.filter((s) => !s.fresh).length} on an older version; redoing`)
 			}
 			console.log(`round ${n}/${ROUNDS} done`)
 		}
 		console.log(`discarded rounds: ${discarded}`)
 		report(all, steps.length * 2)
-		if (outFile) writeFileSync(outFile, JSON.stringify({ label, runId, rounds: ROUNDS, samples: all }, null, 1))
+		if (outFile) writeFileSync(outFile, JSON.stringify({ label, runId, rounds: ROUNDS, samples: all, everyAttempt }, null, 1))
 	} finally {
 		tail.stop()
 	}
