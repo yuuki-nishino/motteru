@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import type { HouseholdDto, MeResponse } from '../shared/api'
 import { type MeResult, fetchMe } from './api'
 import { CreateHousehold } from './screens/CreateHousehold'
 import { Invite } from './screens/Invite'
 import { Login } from './screens/Login'
 import { Shell } from './screens/Shell'
+
+// 音声の試験の画面は、ステージングのビルド（CLOUDFLARE_ENV=staging）にだけ入れる。本番のバンドルには入らない。
+const VoiceLab = __LAB_VOICE__
+	? lazy(() => import('./screens/lab/VoiceLab').then((m) => ({ default: m.VoiceLab })))
+	: null
+const LAB_VOICE_PATH = '/lab/voice'
 
 const INVITE_PATH = /^\/invite\/([A-Za-z0-9_-]+)$/
 const inviteTokenAt = (pathname: string) => INVITE_PATH.exec(pathname)?.[1] ?? null
@@ -46,6 +52,13 @@ export function App() {
 	if (state.result.kind === 'unauthenticated') return <Login />
 	const { me } = state.result
 	if (me.kind === 'needsHousehold') return <CreateHousehold user={me.user} onCreated={setMe} />
+	if (VoiceLab && location.pathname === LAB_VOICE_PATH) {
+		return (
+			<Suspense fallback={<div className="screen" aria-busy="true" />}>
+				<VoiceLab />
+			</Suspense>
+		)
+	}
 	const renamed = (household: HouseholdDto) => setMe({ ...me, household })
 	return (
 		<Shell

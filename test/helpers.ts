@@ -1,5 +1,5 @@
 import { env as workerEnv } from 'cloudflare:workers'
-import type { AiCall, AiClient, AiReply } from '../src/server/ai/model'
+import type { AiCall, AiClient, AiReply, Transcriber } from '../src/server/ai/model'
 import type { GoogleClaims, GoogleOidc } from '../src/server/auth/oidc'
 import { createApp, defaultDeps } from '../src/server/app'
 import type { Deps } from '../src/server/app-env'
@@ -14,7 +14,7 @@ export const testEnv = (overrides: Partial<Env> = {}): Env => ({
 })
 
 export async function resetDb() {
-	for (const table of ['ai_usage', 'shopping_list_entry', 'stock_event_line', 'stock_event', 'lot', 'item', 'store', 'invitation', 'session', 'category', 'membership', 'household', 'identity', 'user']) {
+	for (const table of ['lab_voice_result', 'ai_usage', 'shopping_list_entry', 'stock_event_line', 'stock_event', 'lot', 'item', 'store', 'invitation', 'session', 'category', 'membership', 'household', 'identity', 'user']) {
 		await workerEnv.DB.prepare(`DELETE FROM ${table}`).run()
 	}
 }
@@ -45,15 +45,26 @@ export function fakeAi(reply: string | ((call: AiCall) => string) = emptyProposa
 	return Object.assign(client, { calls })
 }
 
+export type FakeTranscriber = Transcriber & { calls: { contentType: string; seconds: number; size: number }[] }
+
+export function fakeTranscriber(text = '牛乳を買った'): FakeTranscriber {
+	const calls: FakeTranscriber['calls'] = []
+	const client: Transcriber = async (clip) => {
+		calls.push({ contentType: clip.contentType, seconds: clip.seconds, size: clip.bytes.byteLength })
+		return { text, inputTokens: 120, outputTokens: 10, model: 'gpt-transcribe', ms: 321 }
+	}
+	return Object.assign(client, { calls })
+}
+
 export type Harness = ReturnType<typeof harness>
 
 export function harness(
-	options: { env?: Partial<Env>; table?: readonly RouteDef[]; claims?: GoogleClaims; now?: () => Date; ai?: AiClient } = {},
+	options: { env?: Partial<Env>; table?: readonly RouteDef[]; claims?: GoogleClaims; now?: () => Date; ai?: AiClient; transcribe?: Transcriber } = {},
 ) {
 	const env = testEnv(options.env)
 	let claims: GoogleClaims = options.claims ?? { sub: 'sub-1', email: 'a@example.com', name: 'Alice' }
 	const ai = options.ai ?? fakeAi()
-	const deps: Deps = { ...defaultDeps, oidc: () => fakeOidc(() => claims), ai: () => ai, now: options.now ?? defaultDeps.now }
+	const deps: Deps = { ...defaultDeps, oidc: () => fakeOidc(() => claims), ai: () => ai, transcribe: () => options.transcribe ?? fakeTranscriber(), now: options.now ?? defaultDeps.now }
 	const app = createApp(env, deps, options.table)
 	const request = (path: string, init?: RequestInit) => app.request(`http://localhost${path}`, init, env)
 

@@ -157,6 +157,17 @@ set -a; . ./.dev.vars.staging; set +a
 npm run cold-cpu -- --label after --rounds 8 --out report.json
 ```
 
+## 音声の試験（PR9、ステージングだけ）
+
+ブラウザの音声認識と AI の文字起こしを、iPhone の Safari で比べる（[ADR 0010](../adr/0010-voice-input.md)）。
+
+- 画面：https://motteru-staging.24no-yuuki.workers.dev/lab/voice（ステージングでログインして開く。20文を読み上げる）。
+- 出るのはステージングだけ。API（`/api/lab/*`）は、環境変数 `LAB_VOICE=1` があるときだけ開く。これは `wrangler.jsonc` の `env.staging` にだけある。画面は、`CLOUDFLARE_ENV=staging` のビルドにだけ入る。本番のビルドには入らず、API も 404 を返す。
+- 文字起こしは `gpt-transcribe`（`OPENAI_API_KEY` をステージングの Worker の secret に入れておく）。録音は1回 1 MB まで。
+- マイグレーション `0009_lab_voice_result.sql` をステージングに流してから、ステージングのビルドをデプロイする。
+- 結果の採点：`npm run eval:voice -- --only iPhone`。ステージングの D1 を `wrangler d1 execute --remote` で SELECT するだけ。`eval/reports/<日付>-<時刻>-voice.md`（gitignore 済み）に出る。
+- Playwright（`e2e/voice-lab.spec.ts`）：Chromium の偽のマイクに `e2e/fixtures/s01-kyoko.wav`（macOS の `say -v Kyoko` と `afconvert` で作った）を流し、SpeechRecognition は差し替える。AI の文字起こしは本物の OpenAI を数回呼ぶ。`BASE_URL` をステージングにして流す。
+
 ## check-ledger
 
 品目ごとに、増減イベントの `sum(delta)` とロットの `sum(remaining)` を比べる。ずれた品目を列挙して、1件でもあれば exit 1。内部で `wrangler d1 execute` を呼ぶ。
