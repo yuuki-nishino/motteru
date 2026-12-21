@@ -314,12 +314,12 @@ PR1 で作り、以後の PR が使う。
 
 ## PR10. 入力欄の音声入力
 
-担当：
+担当：Claude Code（poteto-mode。実装はサブエージェント）
 
 **目的**。話した内容が入力欄に文字で入り、PR8 と同じように案を作れる。
 
 - [ ] 依存：PR8、PR9
-- [ ] 触るファイル：`src/web/screens/InputSheet.tsx`（マイクのボタン）、`src/web/voice/`、AI の文字起こしを選んだ場合は `src/server/routes/proposals.ts` と `src/server/ai/`、`src/web/screens/lab/` と `src/server/routes/lab.ts` を消す、`e2e/voice.spec.ts`
+- [ ] 触るファイル：`src/web/screens/InputSheet.tsx`（マイクのボタン）、`src/web/voice/`、`src/web/screens/lab/` と `src/server/routes/lab.ts` を消す、`e2e/voice.spec.ts`（ブラウザの音声認識に決めたので、`src/server/routes/proposals.ts` と `src/server/ai/` は触らない）
 - [ ] 作るもの：マイクのボタン、話している間の表示、文字を入力欄に入れる、マイクの許可を断られたときの表示
 - [ ] 見える結果：マイクを押して「卵使い切った」と話すと、入力欄にその文字が入る。直して「案を作る」を押せる
 
@@ -331,9 +331,10 @@ PR1 で作り、以後の PR が使う。
 検証
 
 - [ ] 単体：音声の部分を差し替えて、文字が入力欄に入り、自動で送られないこと
-- [ ] ライブ：ステージングで Playwright（390px）。Chromium の偽の音声入力（`--use-fake-device-for-media-stream`）で、文字が入力欄に入る。ブラウザの音声認識を選んだ場合は、認識の結果を差し替えて確かめる
-- [ ] ライブ：私の iPhone の Safari と、家族の Android の Chrome で、本番で話して反映まで通す
-- [ ] 性能：AI の文字起こしを選んだ場合は、10秒の音声で、文字が入るまでの p95。PR9 の値より 1秒以上遅ければ落とす
+- [ ] ライブ：ステージングで Playwright（390px）。ブラウザの音声認識に決めたので、認識の結果を差し替えて確かめる（Chromium の偽のマイクは使わない）
+- [ ] ライブ：私の iPhone の Safari で、本番で話して反映まで通す
+- [x] ~~ライブ：家族の Android の Chrome で、本番で話して反映まで通す~~ **やめた（2026-12-21）**。Android の端末がない
+- [x] ~~性能：AI の文字起こしを選んだ場合は、10秒の音声で、文字が入るまでの p95~~ **対象外**。ブラウザの音声認識に決めたので、AI の文字起こしの呼び出しはない（ADR 0010）
 
 ## PR11. レシートから補充
 
@@ -377,7 +378,7 @@ PR ではない。PR11 を入れたあと、私が2週間使って確かめる�
 | 品目を手で登録・編集できる（カテゴリ・最低数・普段買う店） | PR3 | Playwright と私の確認 |
 | 在庫一覧で検索・絞り込み・並び替え、＋／−、複数選択での追加と数を0 | PR3、PR4、PR6 | 検索と絞り込みは PR3、＋／− と数を0は PR4、複数選択での追加は PR6 |
 | 文章の入力で案が出て、確認画面で直してから反映できる | PR8 | Playwright と本番の10文 |
-| 音声で話した内容が入力欄に文字で入り、同じように案を作れる | PR10 | iPhone の Safari と Android の Chrome |
+| 音声で話した内容が入力欄に文字で入り、同じように案を作れる | PR10 | iPhone の Safari（Android の Chrome は端末がないので確かめない） |
 | レシートで補充の案が出て、反映すると買い物リストの同じ品目が「買った」になる | PR11 | Playwright と本番の5枚 |
 | 買い物リストを店ごとに見られ、チェック → 確認で補充できる | PR6 | Playwright と実際の買い物 |
 | ホームに期限が近いものと、最低数を下回った必需品が出る | PR5 | Playwright |
