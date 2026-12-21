@@ -60,7 +60,7 @@ test('a typed sentence becomes a proposal, and only the rows left in after editi
 	await page.goto('/')
 	await page.locator('button.ask').click()
 	const sheet = page.getByRole('dialog', { name: 'なにがあった？' })
-	await sheet.getByLabel('入力').fill(SENTENCE)
+	await sheet.getByRole('textbox', { name: '入力' }).fill(SENTENCE)
 	await sheet.getByRole('button', { name: '案を作る' }).click()
 
 	const confirm = page.getByRole('dialog', { name: 'AI の案の確認' })

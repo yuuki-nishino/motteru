@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { MAX_PROPOSAL_TEXT, type ProposalResponse } from '../../shared/proposalApi'
 import { createTextProposal } from '../api'
+import { MIC_ERROR_MESSAGE, appendSpoken } from '../voice/mic'
+import { useVoiceInput } from '../voice/useVoiceInput'
 
 type Props = {
 	initialText: string
@@ -21,13 +23,25 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 	const [text, setText] = useState(initialText)
 	const [status, setStatus] = useState<Status>({ kind: 'idle' })
 	const abort = useRef<AbortController | null>(null)
+	const [cutNote, setCutNote] = useState(false)
+	const latestText = useRef(text)
+	latestText.current = text
 	const waiting = status.kind === 'waiting'
 	const ready = text.trim() !== ''
+
+	// 話した文字は、認識が終わったときに、いまの文章の最後に足す。自動では送らない。
+	const mic = useVoiceInput((spoken) => {
+		const next = appendSpoken(latestText.current, spoken, MAX_PROPOSAL_TEXT)
+		latestText.current = next.text
+		setText(next.text)
+		setCutNote(next.truncated)
+	})
+	const listening = mic.state.kind === 'listening' || mic.state.kind === 'starting'
 
 	useEffect(() => () => abort.current?.abort(), [])
 
 	async function submit() {
-		if (waiting || !ready) return
+		if (waiting || listening || !ready) return
 		const controller = new AbortController()
 		abort.current = controller
 		setStatus({ kind: 'waiting' })
@@ -74,6 +88,31 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 						onChange={(e) => setText(e.target.value)}
 					/>
 				</label>
+				{mic.state.kind === 'starting' && (
+					<p className="info progress" role="status">
+						<span className="spin" aria-hidden="true" />
+						マイクを準備しています…
+					</p>
+				)}
+				{mic.state.kind === 'listening' && (
+					<div className="listening">
+						<p className="info progress" role="status">
+							<span className="pulse" aria-hidden="true" />
+							聞いています。話し終えたら、マイクをもう一度押してください。
+						</p>
+						{mic.state.interim !== '' && <p className="interim">{mic.state.interim}</p>}
+					</div>
+				)}
+				{mic.state.kind === 'error' && (
+					<p className="error" role="alert">
+						{MIC_ERROR_MESSAGE[mic.state.error]}
+					</p>
+				)}
+				{cutNote && (
+					<p className="info" role="status">
+						{MAX_PROPOSAL_TEXT}文字までなので、話した文字は途中で切りました。
+					</p>
+				)}
 				{status.kind === 'failed' && (
 					<p className="error" role="alert">
 						{FAILURE_MESSAGE[status.reason]}
@@ -91,7 +130,30 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 					))}
 				</div>
 				<div className="actions">
-					<button className="btn pri grow" type="submit" disabled={waiting || !ready} aria-busy={waiting}>
+					{mic.supported && (
+						<button
+							className={listening ? 'btn mic on' : 'btn mic'}
+							type="button"
+							aria-label={listening ? '音声入力を止める' : '音声で入力'}
+							disabled={waiting}
+							onClick={() => {
+								setCutNote(false)
+								mic.toggle()
+							}}
+						>
+							{listening ? (
+								<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+									<rect x="6" y="6" width="12" height="12" rx="2" />
+								</svg>
+							) : (
+								<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+									<rect x="9" y="3" width="6" height="11" rx="3" />
+									<path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+								</svg>
+							)}
+						</button>
+					)}
+					<button className="btn pri grow" type="submit" disabled={waiting || listening || !ready} aria-busy={waiting}>
 						{waiting ? '案を作っています…' : '案を作る'}
 					</button>
 				</div>
