@@ -60,7 +60,7 @@ type ProposalItem = {
 // POST /api/proposals/apply
 type ApplyProposalRequest = {
 	requestId: string                                   // 確認画面を開いたときに作る UUID
-	source: 'text'                                      // PR10 で 'voice'、PR11 で 'receipt'
+	source: 'text'                                      // 音声で入れた文字も 'text'（入力欄で直して送るので、文章と区別しない）。PR11 で 'receipt'
 	newItems: { key: string; name: string; categoryId: CategoryId }[]
 	operations: ApplyOperation[]                        // 1〜100件
 }
