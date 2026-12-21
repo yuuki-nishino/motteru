@@ -5,7 +5,6 @@ import { getHomeRoute } from './home'
 import { createHouseholdRoute, getHouseholdRoute, renameHouseholdRoute } from './household'
 import { acceptInvitationRoute, createInvitationRoute, revokeInvitationRoute } from './invitations'
 import { archiveItemRoute, changeItemStoreRoute, createItemRoute, getExpiryEstimateRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
-import { labRoutes } from './lab'
 import { getMe } from './me'
 import { aiUsageRoute, applyProposalRoute, textProposalRoute } from './proposals'
 import type { RouteDef } from './route'
@@ -244,10 +243,7 @@ const testRoutes: readonly RouteDef[] = [
 	{ method: 'POST', path: '/api/test/invitations/expire', access: 'public', handler: expireInvitation },
 ]
 
-export { labRoutes }
-
 export const buildRoutes = (env: Env): readonly RouteDef[] => [
 	...routes,
 	...(env.E2E_LOGIN_SECRET ? testRoutes : []),
-	...(env.LAB_VOICE === '1' ? labRoutes : []),
 ]

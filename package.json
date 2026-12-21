@@ -12,7 +12,6 @@
     "e2e": "playwright test",
     "probe": "tsx scripts/probe.ts",
     "eval": "tsx eval/run.ts",
-    "eval:voice": "tsx eval/voice/report.ts",
     "check-ledger": "tsx scripts/check-ledger.ts",
     "cold-cpu": "tsx scripts/cold-cpu.ts"
   },

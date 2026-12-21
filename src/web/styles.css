@@ -285,20 +285,3 @@ span.chk-btn { cursor: default; }
 .edit .stepper .val { font-size: 20px; min-width: 80px; }
 .edit .field input[type="date"] { min-height: 48px; }
 button.back { border: 0; background: transparent; padding: 0; cursor: pointer; }
-
-/* 音声の試験（PR9、ステージングだけ） */
-.lab { padding: 16px 20px 32px; gap: 16px; }
-.lab-head { display: flex; justify-content: space-between; font-size: 13px; color: #5E5D58; }
-.lab-sentence { font-size: 28px; line-height: 1.5; font-weight: 700; margin: 8px 0; }
-.lab-mode { display: flex; gap: 16px; border: 1px solid #D9D7CF; border-radius: 8px; padding: 8px 12px; }
-.lab-mode legend { font-size: 12px; color: #5E5D58; padding: 0 4px; }
-.lab-mode label { display: flex; align-items: center; gap: 6px; min-height: 44px; }
-.lab-hint { margin: 0; color: #5E5D58; font-size: 14px; line-height: 1.5; }
-.lab-notice { margin: 0; padding: 10px 12px; background: #FFF4D6; border-radius: 8px; font-size: 14px; line-height: 1.5; }
-.lab-big { min-height: 72px; font-size: 20px; }
-.lab-result dl { margin: 0 0 16px; }
-.lab-result dt { font-size: 12px; color: #5E5D58; margin-top: 12px; }
-.lab-result dd { margin: 4px 0 0; font-size: 18px; line-height: 1.5; }
-.lab-result dd.lab-meta { font-size: 12px; color: #5E5D58; }
-.lab-result .actions { display: flex; gap: 12px; }
-.lab-result .actions .btn { flex: 1; min-height: 52px; }

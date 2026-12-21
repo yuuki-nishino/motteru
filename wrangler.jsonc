@@ -32,8 +32,7 @@
 			],
 			"vars": {
 				"GOOGLE_CLIENT_ID": "383159823587-ouabc919hia82igvag71qvba3ussvohd.apps.googleusercontent.com",
-				"EXPOSE_D1_ROWS": "1",
-				"LAB_VOICE": "1"
+				"EXPOSE_D1_ROWS": "1"
 			}
 		}
 	}
