@@ -71,6 +71,13 @@
       "when": 1797539035716,
       "tag": "0009_lab_voice_result",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797826089957,
+      "tag": "0010_drop_lab_voice_result",
+      "breakpoints": true
     }
   ]
 }

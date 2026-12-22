@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type {
 	AiUsageId,
 	CategoryId,
@@ -309,33 +309,5 @@ export const aiUsage = sqliteTable(
 		index('ai_usage_household_created').on(t.householdId, t.createdAt),
 		check('ai_usage_kind', sql`${t.kind} IN ('text', 'receipt', 'transcribe', 'expiry')`),
 		check('ai_usage_counts', sql`${t.inputTokens} >= 0 AND ${t.outputTokens} >= 0 AND ${t.costMicroYen} >= 0`),
-	],
-)
-
-// ステージングだけの音声評価（PR9）。文ごと・やり方ごとに1行。
-export const labVoiceResult = sqliteTable(
-	'lab_voice_result',
-	{
-		id: text().primaryKey(),
-		householdId: text()
-			.$type<HouseholdId>()
-			.notNull()
-			.references(() => household.id),
-		sentenceId: text().notNull(),
-		method: text().$type<'browser' | 'ai'>().notNull(),
-		mode: text().$type<'concurrent' | 'sequential'>().notNull(),
-		attempt: integer().notNull(),
-		transcript: text().notNull(),
-		latencyMs: integer().notNull(),
-		audioSeconds: real(),
-		error: text(),
-		userAgent: text().notNull(),
-		createdAt: text().$type<Instant>().notNull(),
-	},
-	(t) => [
-		index('lab_voice_result_household_sentence').on(t.householdId, t.sentenceId),
-		check('lab_voice_result_method', sql`${t.method} IN ('browser', 'ai')`),
-		check('lab_voice_result_mode', sql`${t.mode} IN ('concurrent', 'sequential')`),
-		check('lab_voice_result_numbers', sql`${t.attempt} >= 1 AND ${t.latencyMs} >= 0`),
 	],
 )

@@ -4,9 +4,9 @@
 
 ## 流れ
 
-1. 入力シートで文章を書き、「案を作る」で `POST /api/proposals/text` を呼ぶ。
+1. 入力シート（「AIで更新」）で文章を書くか話し、「AIに伝える」で `POST /api/proposals/text` を呼ぶ。
 2. サーバーは世帯の品目マスタを読み、プロンプトを作って `gpt-6-luna` を呼ぶ。呼んだら成否にかかわらず `ai_usage` に1行書く。文章は保存しない。
-3. 応答を `parseProposal` で読む。形が合わない、または品目マスタにない品目 ID を指していたら 422 `unparseable`。画面は「案を作れませんでした」と出す。
+3. 応答を `parseProposal` で読む。形が合わない、または品目マスタにない品目 ID を指していたら 422 `unparseable`。画面は「読み取れませんでした」と出す。
 4. 案と、案が指す既存の品目の今の状態を返す。案はサーバーに保存しない。
 5. 確認画面は、クライアントが持つ案を直す。
 6. 「n件を反映」で `POST /api/proposals/apply`。`applyProposal` が1つの D1 batch で全部を書くか、何も書かない。
@@ -60,7 +60,7 @@ type ProposalItem = {
 // POST /api/proposals/apply
 type ApplyProposalRequest = {
 	requestId: string                                   // 確認画面を開いたときに作る UUID
-	source: 'text'                                      // PR10 で 'voice'、PR11 で 'receipt'
+	source: 'text'                                      // 音声で入れた文字も 'text'（入力欄で直して送るので、文章と区別しない）。PR11 で 'receipt'
 	newItems: { key: string; name: string; categoryId: CategoryId }[]
 	operations: ApplyOperation[]                        // 1〜100件
 }
