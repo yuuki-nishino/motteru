@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useState } from 'react'
 import { type InventoryResponse, MAX_STOCK_QUANTITY, type StockError } from '../../shared/api'
-import { listQuantity } from '../../shared/stock'
+import { listQuantity, todayInTokyo } from '../../shared/stock'
 import type { ProposalResponse } from '../../shared/proposalApi'
 import { applyProposal, fetchInventory } from '../api'
 import { FAILED_MESSAGE, monthDay, stockErrorMessage } from '../format'
@@ -8,6 +8,7 @@ import {
 	type Categories,
 	type Draft,
 	type DraftAction,
+	type DraftOrigin,
 	type DraftRow,
 	applyBlocker,
 	canInclude,
@@ -16,11 +17,13 @@ import {
 	expiryDate,
 	hasListRow,
 	isActive,
+	showsRestockedMark,
 	toApplyRequest,
 } from '../proposalDraft'
 
 type Props = {
 	proposal: ProposalResponse
+	origin: DraftOrigin
 	text: string
 	onBack: () => void
 	onCancel: () => void
@@ -33,6 +36,7 @@ type ItemInfo = {
 	quantity: number
 	minQuantity: number | null
 	onList: boolean
+	boughtRecently: boolean
 	storeName: string | null
 }
 
@@ -63,6 +67,7 @@ function itemInfos(inventory: InventoryResponse, proposal: ProposalResponse): Re
 			quantity: item.quantity,
 			minQuantity: item.minQuantity,
 			onList: false,
+			boughtRecently: false,
 			storeName: (item.usualStoreId && storeName.get(item.usualStoreId)) || null,
 		})
 	}
@@ -74,6 +79,7 @@ function itemInfos(inventory: InventoryResponse, proposal: ProposalResponse): Re
 			quantity: item.quantity,
 			minQuantity: item.minQuantity,
 			onList: item.onList,
+			boughtRecently: item.boughtRecently,
 			storeName: item.usualStoreName,
 		})
 	}
@@ -102,7 +108,7 @@ function Icon({ path }: { path: string }) {
 	)
 }
 
-export function Confirm({ proposal, text, onBack, onCancel, onApplied }: Props) {
+export function Confirm({ proposal, origin, text, onBack, onCancel, onApplied }: Props) {
 	const [load, setLoad] = useState<Load>({ kind: 'loading' })
 	const [attempt, setAttempt] = useState(0)
 
@@ -133,9 +139,9 @@ export function Confirm({ proposal, text, onBack, onCancel, onApplied }: Props) 
 					</button>
 					<h1>この内容で反映しますか？</h1>
 				</header>
-				<p className="src">入力：「{text}」</p>
+				<p className="src">{origin.kind === 'receipt' ? 'レシートの写真から' : `入力：「${text}」`}</p>
 				{load.kind === 'ready' ? (
-					<Review proposal={proposal} inventory={load.inventory} categories={load.categories} onCancel={onCancel} onApplied={onApplied} />
+					<Review proposal={proposal} origin={origin} inventory={load.inventory} categories={load.categories} onCancel={onCancel} onApplied={onApplied} />
 				) : (
 					<>
 						<main className="cf-body">
@@ -164,14 +170,15 @@ export function Confirm({ proposal, text, onBack, onCancel, onApplied }: Props) 
 
 type ReviewProps = {
 	proposal: ProposalResponse
+	origin: DraftOrigin
 	inventory: InventoryResponse
 	categories: Categories
 	onCancel: () => void
 	onApplied: () => void
 }
 
-function Review({ proposal, inventory, categories, onCancel, onApplied }: ReviewProps) {
-	const [draft, dispatch] = useReducer(draftReducer, undefined, () => draftFromProposal(proposal, categories))
+function Review({ proposal, origin, inventory, categories, onCancel, onApplied }: ReviewProps) {
+	const [draft, dispatch] = useReducer(draftReducer, undefined, () => draftFromProposal(proposal, categories, origin))
 	const [requestId] = useState(() => crypto.randomUUID())
 	const [editing, setEditing] = useState<string | null>(null)
 	const [busy, setBusy] = useState(false)
@@ -182,6 +189,7 @@ function Review({ proposal, inventory, categories, onCancel, onApplied }: Review
 		[inventory.items],
 	)
 
+	const today = todayInTokyo(new Date())
 	const count = draft.rows.filter(isActive).length
 	const blocker = applyBlocker(draft)
 	const blockerMessage = blocker && BLOCKER_MESSAGE[blocker]
@@ -208,6 +216,20 @@ function Review({ proposal, inventory, categories, onCancel, onApplied }: Review
 					</p>
 				)}
 				{blockerMessage && <p className="info">{blockerMessage}</p>}
+				{draft.origin.kind === 'receipt' && (
+					<div className="card field purchase-date">
+						<label htmlFor="purchased-on">購入日</label>
+						<input
+							id="purchased-on"
+							type="date"
+							value={draft.origin.purchasedOn ?? ''}
+							max={today}
+							disabled={busy}
+							onChange={(e) => dispatch({ type: 'purchasedOn', date: e.target.value, today })}
+						/>
+						<span className="sub">レシートに印字された日付です。読み取れなかったときは、今日になります</span>
+					</div>
+				)}
 				{draft.rows.length === 0 && <div className="card empty">反映できる内容が見つかりませんでした。</div>}
 				{SECTIONS.map(({ kind, title }) => {
 					const rows = draft.rows.filter((row) => row.kind === kind)
@@ -316,6 +338,7 @@ function ConfirmRow({ row, draft, dispatch, infos, items, categories, open, busy
 		info?.minQuantity != null &&
 		!info.onList &&
 		!hasListRow(draft, row.item)
+	const restocked = showsRestockedMark(row, info?.boughtRecently ?? false)
 	const showBoughtNote = row.included && row.kind === 'restock' && row.item.kind === 'existing' && info?.onList
 
 	const mapTarget = row.item.kind === 'new' ? 'new' : row.item.itemId
@@ -328,6 +351,7 @@ function ConfirmRow({ row, draft, dispatch, infos, items, categories, open, busy
 					<span className="nmt">
 						{name}
 						{row.item.kind === 'new' && <span className="newb">新しい品目</span>}
+						{restocked && <span className="restocked">補充済み</span>}
 					</span>
 					{sub}
 				</span>
@@ -345,6 +369,7 @@ function ConfirmRow({ row, draft, dispatch, infos, items, categories, open, busy
 					</button>
 				)}
 			</div>
+			{restocked && <div className="note">買い物リストで補充済みです。二重に補充しないなら外してください</div>}
 			{showBoughtNote && <div className="note">買い物リストの「{name}」を買ったにします</div>}
 			{showListNote && (
 				<div className="note">

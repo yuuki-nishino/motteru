@@ -12,6 +12,8 @@ import {
 	draftFromProposal,
 	draftReducer,
 	matchCategoryId,
+	receiptOrigin,
+	showsRestockedMark,
 	toApplyRequest,
 } from '../src/web/proposalDraft'
 
@@ -160,6 +162,65 @@ describe('toApplyRequest', () => {
 			{ kind: 'addToList', item: { kind: 'new', key: 'n1' }, quantity: null },
 			{ kind: 'addToList', item: { kind: 'existing', itemId: soy }, quantity: null },
 		])
+	})
+})
+
+describe('a receipt draft', () => {
+	const restocks: Operation[] = [
+		{ kind: 'restock', item: { kind: 'existing', itemId: milk }, quantity: 2, expiresOn: null },
+		{ kind: 'restock', item: { kind: 'existing', itemId: soy }, quantity: 1, expiresOn: null },
+	]
+	const today = '2026-12-22' as LocalDate
+	const draft = draftFromProposal(proposalOf(restocks), categories, receiptOrigin('2026-12-20' as LocalDate, today))
+
+	it('applies as source receipt with the printed date, and the server schema accepts it', () => {
+		const request = toApplyRequest(draft, REQUEST_ID)
+		expect(request).toMatchObject({ source: 'receipt', purchasedOn: '2026-12-20' })
+		expect(applyProposalRequestSchema.safeParse(request).success).toBe(true)
+	})
+
+	it('starts from today when nothing was printed', () => {
+		expect(receiptOrigin(null, today)).toEqual({ kind: 'receipt', purchasedOn: today })
+	})
+
+	it('sends the edited date, clamps a future one to today, and sends null once cleared', () => {
+		const sent = (...actions: DraftAction[]) => {
+			const request = toApplyRequest(run(draft, ...actions), REQUEST_ID)
+			return request.source === 'receipt' ? request.purchasedOn : 'not a receipt'
+		}
+		expect(sent({ type: 'purchasedOn', date: '2026-12-18', today })).toBe('2026-12-18')
+		expect(sent({ type: 'purchasedOn', date: '2027-01-05', today })).toBe(today)
+		expect(sent({ type: 'purchasedOn', date: '', today })).toBeNull()
+	})
+
+	it('keeps removed rows out of the request, so the 補充済み row can be dropped', () => {
+		const next = run(draft, { type: 'include', rowId: 'r1', included: false })
+		expect(toApplyRequest(next, REQUEST_ID).operations).toEqual([
+			{ kind: 'restock', item: { kind: 'existing', itemId: soy }, quantity: 1, expiresOn: null },
+		])
+	})
+
+	it('leaves a text draft as source text and ignores the date action', () => {
+		const text = draftFromProposal(proposalOf(restocks), categories)
+		expect(toApplyRequest(text, REQUEST_ID).source).toBe('text')
+		expect(run(text, { type: 'purchasedOn', date: '2026-12-18', today })).toBe(text)
+	})
+})
+
+describe('showsRestockedMark', () => {
+	const draft = draftFromProposal(proposalOf(mockSentence), categories)
+	const [restock, , consume] = draft.rows
+
+	it('marks an included restock of an existing item that was bought recently', () => {
+		expect(restock && showsRestockedMark(restock, true)).toBe(true)
+		expect(restock && showsRestockedMark(restock, false)).toBe(false)
+	})
+
+	it('does not mark a consume, a new item, or a row the user removed', () => {
+		expect(consume && showsRestockedMark(consume, true)).toBe(false)
+		expect(draft.rows[1] && showsRestockedMark(draft.rows[1], true)).toBe(false)
+		const removed = run(draft, { type: 'include', rowId: 'r1', included: false }).rows[0]
+		expect(removed && showsRestockedMark(removed, true)).toBe(false)
 	})
 })
 
