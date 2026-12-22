@@ -351,7 +351,7 @@ function ConfirmRow({ row, draft, dispatch, infos, items, categories, open, busy
 					<span className="nmt">
 						{name}
 						{row.item.kind === 'new' && <span className="newb">新しい品目</span>}
-						{restocked && <span className="done">補充済み</span>}
+						{restocked && <span className="restocked">補充済み</span>}
 					</span>
 					{sub}
 				</span>
