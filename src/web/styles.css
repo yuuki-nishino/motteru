@@ -230,8 +230,15 @@ span.chk-btn { cursor: default; }
 .examples span { font-size: 13px; color: #5E5D58; background: #F6F5F2; border-radius: 10px; padding: 8px 12px; }
 .sheet .actions .btn { min-height: 52px; font-size: 15px; }
 .progress { display: flex; align-items: center; gap: 8px; }
-.btn.mic { flex: 0 0 52px; padding: 0; }
-.btn.mic.on { background: #9B1C12; border-color: #9B1C12; color: #fff; }
+.tawrap { position: relative; display: flex; }
+.ta textarea { box-sizing: border-box; padding-bottom: 60px; }
+.inmic {
+	position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; align-items: center; height: 44px; padding: 0 16px;
+	border-radius: 22px; border: none; background: #1F6F5C; color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.inmic.on { background: #9B1C12; }
+.inmic:disabled { opacity: 0.6; cursor: default; }
+.inmic:focus-visible { outline: 3px solid #1E1E1C; outline-offset: 2px; }
 .listening { display: flex; flex-direction: column; gap: 8px; }
 .interim { margin: 0; padding: 10px 12px; border-radius: 10px; background: #EEF5F2; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
 .pulse { width: 12px; height: 12px; border-radius: 50%; background: #9B1C12; flex: none; animation: pulse 1.2s ease-in-out infinite; }

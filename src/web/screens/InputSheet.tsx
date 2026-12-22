@@ -13,7 +13,7 @@ type Props = {
 type Status = { kind: 'idle' } | { kind: 'waiting' } | { kind: 'failed'; reason: 'unparseable' | 'unavailable' }
 
 const FAILURE_MESSAGE = {
-	unparseable: '案を作れませんでした。書き方を変えて、もう一度お試しください。',
+	unparseable: '読み取れませんでした。書き方を変えて、もう一度お試しください。',
 	unavailable: 'AI につながりませんでした。時間をおいて、もう一度お試しください。',
 } as const
 
@@ -61,7 +61,7 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 				className="sheet"
 				role="dialog"
 				aria-modal="true"
-				aria-label="なにがあった？"
+				aria-label="AIで更新"
 				onSubmit={(e) => {
 					e.preventDefault()
 					void submit()
@@ -69,25 +69,51 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 			>
 				<span className="grab" />
 				<div className="sheet-top">
-					<h2>なにがあった？</h2>
+					<h2>AIで更新</h2>
 					<button className="x" type="button" aria-label="閉じる" onClick={onClose}>
 						<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1E1C" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
 							<path d="M6 6l12 12M18 6L6 18" />
 						</svg>
 					</button>
 				</div>
-				<label className="ta">
-					<span className="sub">買ったもの・使い切ったもの・買い物リストに入れたいものを、まとめて書けます</span>
-					<textarea
-						aria-label="入力"
-						placeholder="例：牛乳2本と卵を買った。醤油を使い切った"
-						value={text}
-						maxLength={MAX_PROPOSAL_TEXT}
-						readOnly={waiting}
-						autoFocus
-						onChange={(e) => setText(e.target.value)}
-					/>
-				</label>
+				<div className="ta">
+					<span className="sub">買ったもの・使い切ったもの・買い物リストに入れたいものを、話すか書いて伝えてください</span>
+					<div className="tawrap">
+							<textarea
+							aria-label="入力"
+							placeholder="例：牛乳2本と卵を買った。醤油を使い切った"
+							value={text}
+							maxLength={MAX_PROPOSAL_TEXT}
+							readOnly={waiting}
+							autoFocus
+							onChange={(e) => setText(e.target.value)}
+						/>
+						{mic.supported && (
+							<button
+								className={listening ? 'inmic on' : 'inmic'}
+								type="button"
+								aria-label={listening ? '音声入力を止める' : '音声で入力'}
+								disabled={waiting}
+								onClick={() => {
+									setCutNote(false)
+									mic.toggle()
+								}}
+							>
+								{listening ? (
+									<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+										<rect x="6" y="6" width="12" height="12" rx="2" />
+									</svg>
+								) : (
+									<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+										<rect x="9" y="3" width="6" height="11" rx="3" />
+										<path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+									</svg>
+								)}
+								{listening ? '止める' : '話す'}
+							</button>
+						)}
+					</div>
+				</div>
 				{mic.state.kind === 'starting' && (
 					<p className="info progress" role="status">
 						<span className="spin" aria-hidden="true" />
@@ -98,7 +124,7 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 					<div className="listening">
 						<p className="info progress" role="status">
 							<span className="pulse" aria-hidden="true" />
-							聞いています。話し終えたら、マイクをもう一度押してください。
+							聞いています。話し終えたら、「止める」を押してください。
 						</p>
 						{mic.state.interim !== '' && <p className="interim">{mic.state.interim}</p>}
 					</div>
@@ -121,7 +147,7 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 				{waiting && (
 					<p className="info progress" role="status">
 						<span className="spin" aria-hidden="true" />
-						AI が案を作っています。数秒かかります。
+						AI が読み取っています。数秒かかります。
 					</p>
 				)}
 				<div className="examples">
@@ -130,31 +156,8 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 					))}
 				</div>
 				<div className="actions">
-					{mic.supported && (
-						<button
-							className={listening ? 'btn mic on' : 'btn mic'}
-							type="button"
-							aria-label={listening ? '音声入力を止める' : '音声で入力'}
-							disabled={waiting}
-							onClick={() => {
-								setCutNote(false)
-								mic.toggle()
-							}}
-						>
-							{listening ? (
-								<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-									<rect x="6" y="6" width="12" height="12" rx="2" />
-								</svg>
-							) : (
-								<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-									<rect x="9" y="3" width="6" height="11" rx="3" />
-									<path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-								</svg>
-							)}
-						</button>
-					)}
 					<button className="btn pri grow" type="submit" disabled={waiting || listening || !ready} aria-busy={waiting}>
-						{waiting ? '案を作っています…' : '案を作る'}
+						{waiting ? '読み取っています…' : '読み取る'}
 					</button>
 				</div>
 			</form>

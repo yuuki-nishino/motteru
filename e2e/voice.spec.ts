@@ -72,7 +72,7 @@ const shot = async (sheet: Locator, name: string) => {
 async function openSheet(page: Page) {
 	await page.goto('/')
 	await page.locator('button.ask').click()
-	return page.getByRole('dialog', { name: 'なにがあった？' })
+	return page.getByRole('dialog', { name: 'AIで更新' })
 }
 
 test('speaking fills the field with the final text, never submits, and the typed result can be sent', async ({ page }) => {
@@ -102,7 +102,7 @@ test('speaking fills the field with the final text, never submits, and the typed
 	const sheet = await openSheet(page)
 	const field = sheet.getByRole('textbox', { name: '入力' })
 	const mic = sheet.getByRole('button', { name: '音声で入力' })
-	const submit = sheet.getByRole('button', { name: '案を作る' })
+	const submit = sheet.getByRole('button', { name: '読み取る' })
 	await expect(mic).toBeVisible()
 	await shot(sheet, 'idle')
 
@@ -132,6 +132,10 @@ test('speaking fills the field with the final text, never submits, and the typed
 	expect(proposalRequests).toBe(0)
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 	expect(overflow).toBeLessThanOrEqual(0)
+
+	await field.fill('牛乳2本と卵を買った。醤油を使い切った。'.repeat(6))
+	await field.evaluate((el) => { el.scrollTop = el.scrollHeight })
+	await shot(sheet, 'long')
 
 	// 直してから、自分で押す。
 	await field.fill('卵使い切った。')
@@ -177,7 +181,7 @@ test('there is no mic button when the browser has no speech recognition', async 
 	})
 	await startHousehold(page, 'voice-none')
 	const sheet = await openSheet(page)
-	await expect(sheet.getByRole('button', { name: '案を作る' })).toBeVisible()
+	await expect(sheet.getByRole('button', { name: '読み取る' })).toBeVisible()
 	await expect(sheet.getByRole('button', { name: '音声で入力' })).toHaveCount(0)
 	await expect(sheet.getByRole('button', { name: '音声入力を止める' })).toHaveCount(0)
 })
