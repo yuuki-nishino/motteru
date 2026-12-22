@@ -102,7 +102,7 @@ test('speaking fills the field with the final text, never submits, and the typed
 	const sheet = await openSheet(page)
 	const field = sheet.getByRole('textbox', { name: '入力' })
 	const mic = sheet.getByRole('button', { name: '音声で入力' })
-	const submit = sheet.getByRole('button', { name: '読み取る' })
+	const submit = sheet.getByRole('button', { name: 'AIに伝える' })
 	await expect(mic).toBeVisible()
 	await shot(sheet, 'idle')
 
@@ -181,7 +181,7 @@ test('there is no mic button when the browser has no speech recognition', async 
 	})
 	await startHousehold(page, 'voice-none')
 	const sheet = await openSheet(page)
-	await expect(sheet.getByRole('button', { name: '読み取る' })).toBeVisible()
+	await expect(sheet.getByRole('button', { name: 'AIに伝える' })).toBeVisible()
 	await expect(sheet.getByRole('button', { name: '音声で入力' })).toHaveCount(0)
 	await expect(sheet.getByRole('button', { name: '音声入力を止める' })).toHaveCount(0)
 })

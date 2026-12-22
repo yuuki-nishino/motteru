@@ -147,7 +147,7 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 				{waiting && (
 					<p className="info progress" role="status">
 						<span className="spin" aria-hidden="true" />
-						AI が読み取っています。数秒かかります。
+						AI が考えています。数秒かかります。
 					</p>
 				)}
 				<div className="examples">
@@ -157,7 +157,7 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 				</div>
 				<div className="actions">
 					<button className="btn pri grow" type="submit" disabled={waiting || listening || !ready} aria-busy={waiting}>
-						{waiting ? '読み取っています…' : '読み取る'}
+						{waiting ? 'AIが考えています…' : 'AIに伝える'}
 					</button>
 				</div>
 			</form>
