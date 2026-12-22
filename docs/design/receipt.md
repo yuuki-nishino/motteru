@@ -50,7 +50,7 @@ type ReceiptProposalResponse = ProposalResponse & { purchasedOn: LocalDate | nul
 
 - 行はレシートの上から順に、`{ kind: 'restock', item, quantity, expiresOn }` にする。同じ品目の行をまとめない（確認画面で1行ずつ外せるように）。
 - `purchasedOn` は今日より後なら `null` にする。
-- `ProposalItem` に `boughtRecently: boolean` を足した。その品目の買い物リストの項目に、今から `BOUGHT_VISIBLE_HOURS`（24時間）以内に `bought` になったものがあれば `true`。基準は反映する今で、レシートの日付ではない（ユーザーが 2026-12-22 に決めた。どの日のレシートでも登録してよい）。文章の案でも同じ値を返し、確認画面はどちらでも印を出す。
+- `ProposalItem` に `boughtRecently: boolean` を足した。その品目の買い物リストの項目に、今から `BOUGHT_VISIBLE_HOURS`（24時間）以内に `bought` になったものがあれば `true`。基準は反映する今で、レシートの日付ではない（[ADR 0011](../adr/0011-receipt-bought-mark-and-purchase-date.md)）。文章の案でも同じ値を返し、確認画面はどちらでも印を出す。
 
 ## 反映
 
