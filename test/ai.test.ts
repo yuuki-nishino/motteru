@@ -37,6 +37,25 @@ describe('openaiClient', () => {
 		expect(init.signal).toBeInstanceOf(AbortSignal)
 	})
 
+	it('sends the image as a data URL part after the text, and the body is valid JSON', async () => {
+		const fetchMock = vi.fn(async () => Response.json(okBody))
+		vi.stubGlobal('fetch', fetchMock)
+		const base64 = '/9j/'.padEnd(400_000, 'A+/=')
+		await openaiClient('sk-test')({ system: 'S', user: 'U"\\', image: { base64, mime: 'image/jpeg' } })
+		const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+		const body = JSON.parse(await new Response(init.body).text())
+		expect(body.messages).toEqual([
+			{ role: 'system', content: 'S' },
+			{
+				role: 'user',
+				content: [
+					{ type: 'text', text: 'U"\\' },
+					{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64}` } },
+				],
+			},
+		])
+	})
+
 	it('throws on a non-2xx response and on a missing key without calling OpenAI', async () => {
 		const fetchMock = vi.fn(async () => new Response('nope', { status: 500 }))
 		vi.stubGlobal('fetch', fetchMock)
