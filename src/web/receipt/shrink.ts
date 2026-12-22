@@ -1,4 +1,5 @@
 import { MAX_RECEIPT_BYTES } from '../../shared/proposalApi'
+import { fitWithin } from './fit'
 
 export const MAX_RECEIPT_SIDE = 1600
 export const RECEIPT_JPEG_QUALITY = 0.85
@@ -11,13 +12,7 @@ export class ReceiptImageError extends Error {
 	}
 }
 
-export function fitWithin(width: number, height: number, maxSide: number): { width: number; height: number } {
-	const scale = Math.min(1, maxSide / Math.max(width, height))
-	return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
-}
-
-// An <img> draws with the EXIF orientation applied in every browser we support (Safari 13.1+, Chrome 81+),
-// and naturalWidth/naturalHeight are the rotated size, so the canvas needs no orientation handling of its own.
+// <img> は EXIF の向きを当てて描く（Safari 13.1 以降、Chrome 81 以降）。naturalWidth と naturalHeight も回したあとの大きさなので、canvas で向きを直さない。
 function decode(file: File): Promise<{ image: HTMLImageElement; release: () => void }> {
 	const url = URL.createObjectURL(file)
 	const image = new Image()
@@ -54,7 +49,7 @@ export async function shrinkReceipt(file: File): Promise<Blob> {
 		const blob = await toBlob(canvas)
 		canvas.width = 0
 		canvas.height = 0
-		// A browser that cannot encode JPEG hands back a PNG, which the server would refuse.
+		// JPEG にできないブラウザは PNG を返す。サーバーは JPEG しか受け取らない。
 		if (!blob || blob.type !== 'image/jpeg') throw new ReceiptImageError('undecodable')
 		if (blob.size > MAX_RECEIPT_BYTES) throw new ReceiptImageError('too_large')
 		return blob

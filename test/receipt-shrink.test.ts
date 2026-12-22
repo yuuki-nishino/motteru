@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitWithin } from '../src/web/receipt/shrink'
+import { fitWithin } from '../src/web/receipt/fit'
 
 describe('fitWithin', () => {
 	it('shrinks the longest side to the limit and keeps the ratio', () => {
