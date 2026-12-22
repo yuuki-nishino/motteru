@@ -274,6 +274,8 @@ span.chk-btn { cursor: default; }
 .ai, .newb { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-left: 4px; white-space: nowrap; }
 .ai { color: #1D4E89; background: #E3EEF9; }
 .newb { color: #8A3D00; background: #FDEBD8; }
+.done { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-left: 4px; white-space: nowrap; color: #1F6F5C; background: #DDEBE6; }
+.purchase-date { gap: 6px; }
 .ib {
 	flex: none; min-width: 40px; height: 44px; padding: 0 4px; border: 0; background: transparent; border-radius: 10px;
 	display: flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; font-size: 13px;

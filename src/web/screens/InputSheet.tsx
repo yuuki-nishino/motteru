@@ -1,21 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { MAX_PROPOSAL_TEXT, type ProposalResponse } from '../../shared/proposalApi'
-import { createTextProposal } from '../api'
+import { todayInTokyo } from '../../shared/stock'
+import { createReceiptProposal, createTextProposal } from '../api'
+import { type DraftOrigin, receiptOrigin } from '../proposalDraft'
+import { ReceiptImageError, shrinkReceipt } from '../receipt/shrink'
 import { MIC_ERROR_MESSAGE, appendSpoken } from '../voice/mic'
 import { useVoiceInput } from '../voice/useVoiceInput'
 
 type Props = {
 	initialText: string
-	onProposal: (text: string, proposal: ProposalResponse) => void
+	onProposal: (text: string, proposal: ProposalResponse, origin: DraftOrigin) => void
 	onClose: () => void
 }
 
-type Status = { kind: 'idle' } | { kind: 'waiting' } | { kind: 'failed'; reason: 'unparseable' | 'unavailable' }
+type FailureReason = 'unparseable' | 'unavailable' | 'receiptUnparseable' | 'imageUnreadable'
 
-const FAILURE_MESSAGE = {
+type Status = { kind: 'idle' } | { kind: 'waiting' } | { kind: 'failed'; reason: FailureReason }
+
+const FAILURE_MESSAGE: Record<FailureReason, string> = {
 	unparseable: '読み取れませんでした。書き方を変えて、もう一度お試しください。',
+	receiptUnparseable: 'レシートを読み取れませんでした。明るい場所で、レシート全体が入るように撮り直してください。',
+	imageUnreadable: '画像を読み込めませんでした。別の写真でお試しください。',
 	unavailable: 'AI につながりませんでした。時間をおいて、もう一度お試しください。',
-} as const
+}
 
 const EXAMPLES = ['例：「シャンプー詰め替え2個買った」', '例：「豆腐使い切った、鶏むね1パック使った」']
 
@@ -23,6 +30,7 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 	const [text, setText] = useState(initialText)
 	const [status, setStatus] = useState<Status>({ kind: 'idle' })
 	const abort = useRef<AbortController | null>(null)
+	const fileInput = useRef<HTMLInputElement>(null)
 	const [cutNote, setCutNote] = useState(false)
 	const latestText = useRef(text)
 	latestText.current = text
@@ -48,10 +56,33 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 		try {
 			const outcome = await createTextProposal(text.trim(), controller.signal)
 			if (controller.signal.aborted) return
-			if (outcome.kind === 'ok') onProposal(text, outcome.proposal)
+			if (outcome.kind === 'ok') onProposal(text, outcome.proposal, { kind: 'text' })
 			else setStatus({ kind: 'failed', reason: 'unparseable' })
 		} catch {
 			if (!controller.signal.aborted) setStatus({ kind: 'failed', reason: 'unavailable' })
+		}
+	}
+
+	// Shrinking and the AI call share one waiting state, so the sheet looks the same for both.
+	async function submitReceipt(file: File) {
+		if (waiting || listening) return
+		const controller = new AbortController()
+		abort.current = controller
+		setStatus({ kind: 'waiting' })
+		try {
+			const image = await shrinkReceipt(file)
+			if (controller.signal.aborted) return
+			const outcome = await createReceiptProposal(image, controller.signal)
+			if (controller.signal.aborted) return
+			if (outcome.kind === 'ok') {
+				onProposal(text, outcome.proposal, receiptOrigin(outcome.proposal.purchasedOn, todayInTokyo(new Date())))
+			} else {
+				const reason = { unparseable: 'receiptUnparseable', too_large: 'imageUnreadable', unavailable: 'unavailable' } as const
+				setStatus({ kind: 'failed', reason: reason[outcome.kind] })
+			}
+		} catch (error) {
+			if (controller.signal.aborted) return
+			setStatus({ kind: 'failed', reason: error instanceof ReceiptImageError ? 'imageUnreadable' : 'unavailable' })
 		}
 	}
 
@@ -155,7 +186,27 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 						<span key={example}>{example}</span>
 					))}
 				</div>
+				<input
+					ref={fileInput}
+					type="file"
+					accept="image/*"
+					capture="environment"
+					hidden
+					aria-label="レシートの写真"
+					onChange={(e) => {
+						const file = e.target.files?.[0]
+						e.target.value = ''
+						if (file) void submitReceipt(file)
+					}}
+				/>
 				<div className="actions">
+					<button className="btn" type="button" disabled={waiting || listening} onClick={() => fileInput.current?.click()}>
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E1E1C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+							<path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+							<circle cx="12" cy="13" r="3.5" />
+						</svg>
+						レシートを撮る
+					</button>
 					<button className="btn pri grow" type="submit" disabled={waiting || listening || !ready} aria-busy={waiting}>
 						{waiting ? 'AIが考えています…' : 'AIに伝える'}
 					</button>
