@@ -54,6 +54,21 @@ operations の要素は次の3種類。
 	}
 }
 
+export function receiptPrompt(master: readonly PromptItem[], today: LocalDate): Prompt {
+	return {
+		system: `${baseRules(master, today)}
+
+添付はレシートの画像です。買った品目の行だけを読み取ります。値引き、合計、ポイント、袋代は行にしません。
+
+返す形:
+{"purchasedOn":"YYYY-MM-DD" または null,"lines":[{"receiptName":"<レシートに印字された品名>","item":<item>,"quantity":<1〜999の整数>,"expiresOn":"YYYY-MM-DD" または null}]}
+purchasedOn は、レシートに印字された購入日。読み取れなければ null。
+レシートの上から順に並べる。個数の印字がなければ 1。同じ品目が複数行にあっても、行ごとに分けて返す。
+expiresOn は、レシートの購入日（読み取れなければ今日）を購入日として、その品目の一般的な日持ちから推定する。期限がないもの（日用品など）は null。`,
+		user: 'このレシートを読み取ってください。',
+	}
+}
+
 export function expiryPrompt(itemName: string, categoryName: string, purchasedOn: LocalDate): Prompt {
 	return {
 		system: `家で保管する食品や日用品の消費期限・賞味期限を推定します。JSON のオブジェクトだけを返してください。説明やコードブロックは書きません。

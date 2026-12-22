@@ -4,7 +4,8 @@ export const USD_PER_MTOK_IN = 0.1
 export const USD_PER_MTOK_OUT = 0.5
 export const JPY_PER_USD = 155
 
-export type AiCall = { system: string; user: string }
+export type AiImage = { base64: string; mime: 'image/jpeg' }
+export type AiCall = { system: string; user: string; image?: AiImage }
 export type AiReply = { text: string; inputTokens: number; outputTokens: number; model: string }
 export type AiClient = (call: AiCall) => Promise<AiReply>
 

@@ -147,3 +147,10 @@ type ShelfLife = { kind: 'unknown' } | { kind: 'none' } | { kind: 'days'; days: 
 - リスト追加の個数が `null` のとき、`listQuantity` に渡す個数は反映後の個数（反映前 − 消費 + 補充）。使い切った必需品なら最低数がそのまま入る。上限は 999。
 - 同じ `requestId` の再送は、イベントがあるかどうかを最初の読み取りと同じ batch で確かめ、あれば何も書かずに今の個数を返す（`duplicate`）。同時に同じ `requestId` が来て一意制約に負けたときも同じ。再送の応答は、操作が指した品目（新しい品目は名前で引く）の今の個数。
 - `GET /api/ai-usage` は世帯ごとに、月初（Asia/Tokyo）以降の `kind` を問わない合計。期限の推定（`expiry`）の呼び出しも入る。
+
+## レシートで変わったこと（PR11）
+
+- 文章とレシートは `src/server/ai/propose.ts` の `propose` を共有する。マスタを読む、AI を呼ぶ、`ai_usage` を書く、応答を読む、マスタにない既存 ID を断る、案が指す品目を読む、までが同じ。違いは `kind`、プロンプト、応答の読み方、案が指す品目の取り出し方。
+- `loadProposalItems` は `now` を取り、`boughtRecently` を返す。`shopping_list_entry` の `state = 'bought'` かつ `bought_at >= now - BOUGHT_VISIBLE_HOURS` の項目があるか（部分インデックス `shopping_household_bought`）。
+- 反映は、補充のロットの購入日を `planApply` の中で決める（`receipt` なら `purchasedOn ?? 今日`、`text` なら今日）。今日より後の `purchasedOn` は、ルートが 400 `invalid_request` にする。
+- 詳しくは [receipt.md](receipt.md)。
