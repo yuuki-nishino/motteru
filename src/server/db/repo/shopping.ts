@@ -8,6 +8,9 @@ import { item, shoppingListEntry, stockEvent, store, user } from '../schema'
 
 const HOUR_MS = 60 * 60 * 1000
 
+// 「買った」にした項目が、リストに取り消し線で残る時間の境目。
+export const boughtVisibleSince = (now: Date) => toInstant(new Date(now.getTime() - BOUGHT_VISIBLE_HOURS * HOUR_MS))
+
 export async function getShopping(db: Db, scope: HouseholdScope, now: Date): Promise<ShoppingResponse> {
 	const columns = {
 		id: shoppingListEntry.id,
@@ -40,7 +43,7 @@ export async function getShopping(db: Db, scope: HouseholdScope, now: Date): Pro
 					...extra,
 				),
 			)
-	const cutoff = toInstant(new Date(now.getTime() - BOUGHT_VISIBLE_HOURS * HOUR_MS))
+	const cutoff = boughtVisibleSince(now)
 	const [open, bought, stores] = await db.batch([
 		entries('open').orderBy(asc(shoppingListEntry.addedAt), asc(shoppingListEntry.id)),
 		entries('bought', gte(shoppingListEntry.boughtAt, cutoff)).orderBy(

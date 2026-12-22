@@ -5,6 +5,7 @@ import { inIds } from '../../commands/stockSupport'
 import type { HouseholdScope } from '../../auth/scope'
 import type { Db } from '../client'
 import { aiUsage, category, item, store } from '../schema'
+import { boughtVisibleSince } from './shopping'
 
 export type MasterRow = { id: ItemId; name: string; categoryName: string }
 
@@ -19,8 +20,10 @@ export const loadMaster = (db: Db, scope: HouseholdScope): Promise<MasterRow[]> 
 		.orderBy(asc(category.sortOrder), asc(item.name), asc(item.id))
 
 // 案が指す品目の今の状態を、1回のクエリで読む。
-export const loadProposalItems = (db: Db, scope: HouseholdScope, ids: readonly ItemId[]): Promise<ProposalItemDto[]> =>
-	ids.length === 0
+// boughtRecently は、買い物リストで今から BOUGHT_VISIBLE_HOURS 以内に bought になった項目があるか（部分インデックス shopping_household_bought）。
+export const loadProposalItems = (db: Db, scope: HouseholdScope, ids: readonly ItemId[], now: Date): Promise<ProposalItemDto[]> => {
+	const boughtSince = boughtVisibleSince(now)
+	return ids.length === 0
 		? Promise.resolve([])
 		: db
 				.select({
@@ -30,10 +33,12 @@ export const loadProposalItems = (db: Db, scope: HouseholdScope, ids: readonly I
 					minQuantity: item.minQuantity,
 					usualStoreName: sql<string | null>`${store.name}`.as('usual_store_name'),
 					onList: sql<boolean>`EXISTS (SELECT 1 FROM shopping_list_entry AS listed WHERE listed.household_id = item.household_id AND listed.item_id = item.id AND listed.state = 'open')`.mapWith(Boolean),
+					boughtRecently: sql<boolean>`EXISTS (SELECT 1 FROM shopping_list_entry AS bought WHERE bought.household_id = item.household_id AND bought.item_id = item.id AND bought.state = 'bought' AND bought.bought_at >= ${boughtSince})`.mapWith(Boolean),
 				})
 				.from(item)
 				.leftJoin(store, and(eq(store.householdId, item.householdId), eq(store.id, item.usualStoreId)))
 				.where(and(eq(item.householdId, scope.householdId), isNull(item.archivedAt), sql`${item.id} IN ${inIds(ids)}`))
+}
 
 export type AiUsageRow = { kind: 'text' | 'receipt' | 'transcribe' | 'expiry'; model: string; inputTokens: number; outputTokens: number; costMicroYen: number }
 

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { type AiClient, TEXT_MODEL } from './model'
+import { type AiClient, type AiImage, TEXT_MODEL } from './model'
 
 const MAX_OUTPUT_TOKENS = 2000
 const TIMEOUT_MS = 30_000
@@ -9,9 +9,14 @@ const responseSchema = z.object({
 	usage: z.object({ prompt_tokens: z.number().int().min(0), completion_tokens: z.number().int().min(0) }),
 })
 
+const userParts = (text: string, image: AiImage) => [
+	{ type: 'text', text },
+	{ type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.base64}` } },
+]
+
 export const openaiClient =
 	(apiKey: string | undefined): AiClient =>
-	async ({ system, user }) => {
+	async ({ system, user, image }) => {
 		if (!apiKey) throw new Error('OPENAI_API_KEY is not set')
 		const response = await fetch('https://api.openai.com/v1/chat/completions', {
 			method: 'POST',
@@ -22,7 +27,7 @@ export const openaiClient =
 				response_format: { type: 'json_object' },
 				messages: [
 					{ role: 'system', content: system },
-					{ role: 'user', content: user },
+					{ role: 'user', content: image ? userParts(user, image) : user },
 				],
 			}),
 			signal: AbortSignal.timeout(TIMEOUT_MS),
