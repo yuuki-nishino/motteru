@@ -1,0 +1,73 @@
+# レシートから補充（PR11）
+
+レシートを撮ると補充の案が出て、文章と同じ確認画面で直してから反映する。案から反映までの流れは [proposals.md](proposals.md) と同じで、ここには違うところだけを書く。
+
+## 流れ
+
+1. 入力シートの「レシートを撮る」は `<input type="file" accept="image/*" capture="environment">`。選んだ画像を、ブラウザで長い辺が1600px以下の JPEG（品質 0.85）に縮める（`src/web/receipt/`）。
+2. 縮めたバイト列を、そのまま本文にして `POST /api/proposals/receipt`（`content-type: image/jpeg`）。base64 にはしない。
+3. Worker は本文を読み、base64 にして AI に渡す。画像は D1 にも R2 にもログにも書かない。応答を返したら画像への参照は残らない。
+4. 応答を `parseReceiptProposal` で読み、行を補充の操作に直して返す。`ai_usage` には `kind: 'receipt'` の行を1つ書く。
+5. 確認画面は文章と同じ。補充の行のうち、品目が「補充済み」なら印をつける。外すのはユーザーが手でする。
+6. 反映は `POST /api/proposals/apply` に `source: 'receipt'` と `purchasedOn` を付けて送る。
+
+## 受け取り
+
+| 条件 | 応答 |
+|---|---|
+| `content-type` が `image/jpeg` でない、本文が空、先頭が JPEG の印（`FF D8 FF`）でない | 400 `invalid_request` |
+| 本文が `MAX_RECEIPT_BYTES`（2 MiB）を超える | 413 `image_too_large` |
+| AI の呼び出しが例外、`OPENAI_API_KEY` がない | 502 `ai_unavailable`（`ai_usage` は書かない） |
+| 応答がスキーマに合わない、マスタにない既存 ID を指す | 422 `unparseable`（`ai_usage` は書く） |
+| 読めた | 200 `ReceiptProposalResponse` |
+
+## AI の呼び出し
+
+```ts
+type AiCall = { system: string; user: string; image?: { base64: string; mime: 'image/jpeg' } }
+```
+
+- 画像があれば、OpenAI の `user` は `[{ type: 'text' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,…' } }]`。モデルは文章と同じ `gpt-6-luna`（ADR 0008。レシートの評価で変えるならそのとき）。
+- プロンプトは `src/server/ai/prompt.ts` の `receiptPrompt(マスタ, 今日)`。評価の `eval/prompts.ts` はそれを再エクスポートする。
+- E2E の `x-e2e-ai-reply` は文章と同じに効く。
+
+レシートの応答の形（`src/shared/proposal.ts` の `receiptProposalSchema`）。
+
+```ts
+type ReceiptProposal = {
+	purchasedOn: LocalDate | null            // レシートに印字された日付
+	lines: { receiptName: string; item: ItemRef; quantity: number; expiresOn: LocalDate | null }[]
+}
+```
+
+`expiresOn` は、印字の日付（なければ今日）を購入日として、文章と同じ決まりで推定させる。評価の採点は品目と個数だけを見る。
+
+## 案の応答
+
+```ts
+type ReceiptProposalResponse = ProposalResponse & { purchasedOn: LocalDate | null }
+```
+
+- 行はレシートの上から順に、`{ kind: 'restock', item, quantity, expiresOn }` にする。同じ品目の行をまとめない（確認画面で1行ずつ外せるように）。
+- `purchasedOn` は今日より後なら `null` にする。
+- `ProposalItem` に `boughtRecently: boolean` を足した。その品目の買い物リストの項目に、今から `BOUGHT_VISIBLE_HOURS`（24時間）以内に `bought` になったものがあれば `true`。基準は反映する今で、レシートの日付ではない（ユーザーが 2026-12-22 に決めた。どの日のレシートでも登録してよい）。文章の案でも同じ値を返し、確認画面はどちらでも印を出す。
+
+## 反映
+
+`ApplyProposalRequest` は `source` で分ける。
+
+```ts
+type ApplyProposalRequest =
+	| { source: 'text'; requestId; newItems; operations }
+	| { source: 'receipt'; requestId; newItems; operations; purchasedOn: LocalDate | null }
+```
+
+- 補充のロットの `purchasedOn` は、`receipt` なら `purchasedOn ?? 今日`、`text` なら今日。今日より後なら 400 `invalid_request`。
+- 日持ちを覚えさせる日数は、そのロットの購入日から期限まで（`shelfLifeBetween(purchasedOn, expiresOn)`）。
+- `stock_event.source` は `receipt`。
+
+## 画面
+
+- 入力シートに「レシートを撮る」。縮めている間と AI を待つ間は、文章と同じ表示。失敗の文言は、`unparseable` が「レシートを読み取れませんでした。明るい場所で、レシート全体が入るように撮り直してください。」、`image_too_large` と縮められなかったときが「画像を読み込めませんでした。別の写真でお試しください。」。
+- 確認画面は、`source: 'receipt'` のとき上に「購入日」の日付の欄を出す（初期値は `purchasedOn`、なければ今日。今日より後は選べない）。
+- 「補充済み」の印は、補充の行で `boughtRecently` の品目につける。印の横に「買い物リストで補充済みです。二重に補充しないなら外してください」。自動では外さない。
