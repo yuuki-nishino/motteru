@@ -34,9 +34,22 @@ export function browserSpeechRecognizer(): SpeechRecognizer | null {
 			rec.onstart = handlers.onStart
 			rec.onresult = (e) => handlers.onResult(Array.from(e.results, (r) => r[0].transcript).join(''))
 			rec.onerror = (e) => handlers.onError(e.error)
-			rec.onend = handlers.onEnd
+			rec.onend = () => {
+				// 終わった認識を手放せるように、手続きを外す。
+				const onEnd = handlers.onEnd
+				rec.onstart = rec.onresult = rec.onerror = rec.onend = null
+				onEnd()
+			}
 			rec.start()
-			return { stop: () => rec.stop(), abort: () => rec.abort() }
+			return {
+				stop: () => rec.stop(),
+				abort: () => {
+					// 終わったあとの abort は無害だが、投げても無視する。
+					try {
+						rec.abort()
+					} catch {}
+				},
+			}
 		},
 	}
 }

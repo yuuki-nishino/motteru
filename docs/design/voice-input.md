@@ -25,6 +25,7 @@ type MicState =
 - 押す：`idle` と `error` では始める（`starting`）。`starting` と `listening` では止める。
 - `onStart` で `listening`。`onResult` のたびに `interim` を、その回の聞き取り全体で置き換える。
 - 認識が終わる（止めた、話し終えた）と `idle` に戻り、聞き取った文字を1回だけ渡す。途中の文字は入力欄に入れない。
+- 認識が終わる（`onend`、エラー）たびに、その回の認識を `abort()` して手放す。iOS の Safari は `onend` のあともマイクを離さないことがあるため。アダプターは終わった認識の手続きを外し、`abort()` が投げても無視する。
 - エラーは `error` のまま残り、文字は渡さない。次に押すと、やり直す。
 
 エラーの分類は `classifyRecognitionError`。

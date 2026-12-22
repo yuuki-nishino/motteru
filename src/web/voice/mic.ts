@@ -91,9 +91,17 @@ export function createMicController(recognizer: SpeechRecognizer, onChange: (sta
 		const live = () => mine === generation
 		let heard = ''
 		let failed = false
+		let ended = false
+		// iOS の Safari は onend のあともマイクを離さないことがあるので、終わったら abort で確実に離す。1回の認識で1度だけ。
+		let released = false
+		const release = (target: RecognizerSession | null) => {
+			if (released || !target) return
+			released = true
+			target.abort()
+		}
 		set({ kind: 'starting' })
 		try {
-			session = recognizer.start({
+			const started = recognizer.start({
 				onStart: () => {
 					if (live() && state.kind === 'starting') set({ kind: 'listening', interim: '' })
 				},
@@ -108,9 +116,12 @@ export function createMicController(recognizer: SpeechRecognizer, onChange: (sta
 					if (kind === 'aborted') return
 					failed = true
 					set({ kind: 'error', error: kind })
+					release(session)
 				},
 				onEnd: () => {
 					if (!live()) return
+					ended = true
+					release(session)
 					session = null
 					if (failed) return
 					const text = heard.trim()
@@ -118,6 +129,9 @@ export function createMicController(recognizer: SpeechRecognizer, onChange: (sta
 					if (text !== '') onSpoken(text)
 				},
 			})
+			// start が返る前に終わっていたら、ここで離す。
+			if (ended) release(started)
+			else session = started
 		} catch {
 			session = null
 			failed = true

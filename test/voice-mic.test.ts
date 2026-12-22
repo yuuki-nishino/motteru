@@ -9,20 +9,26 @@ import {
 } from '../src/web/voice/mic'
 
 // 認識を差し替える偽物。テストが、ブラウザが出す出来事を好きな順に出す。
-function fakeRecognizer(options: { throwOnStart?: boolean } = {}) {
+function fakeRecognizer(options: { throwOnStart?: boolean; endSynchronously?: boolean } = {}) {
 	let handlers: RecognizerHandlers | null = null
+	const all: RecognizerHandlers[] = []
+	const abortedBy: number[] = []
 	const calls = { started: 0, stopped: 0, aborted: 0 }
 	const recognizer: SpeechRecognizer = {
 		start: (h) => {
 			calls.started++
 			if (options.throwOnStart) throw new Error('InvalidStateError')
 			handlers = h
+			const index = all.push(h) - 1
+			abortedBy[index] = 0
+			if (options.endSynchronously) h.onEnd()
 			return {
 				stop: () => {
 					calls.stopped++
 				},
 				abort: () => {
 					calls.aborted++
+					abortedBy[index] = (abortedBy[index] ?? 0) + 1
 				},
 			}
 		},
@@ -34,6 +40,8 @@ function fakeRecognizer(options: { throwOnStart?: boolean } = {}) {
 	return {
 		recognizer,
 		calls,
+		abortedBy,
+		emitAt: (index: number) => ({ end: () => all[index]!.onEnd() }),
 		emit: {
 			start: () => live().onStart(),
 			result: (t: string) => live().onResult(t),
@@ -43,7 +51,7 @@ function fakeRecognizer(options: { throwOnStart?: boolean } = {}) {
 	}
 }
 
-function setup(options?: { throwOnStart?: boolean }) {
+function setup(options?: { throwOnStart?: boolean; endSynchronously?: boolean }) {
 	const fake = fakeRecognizer(options)
 	const states: MicState[] = []
 	const spoken: string[] = []
@@ -152,6 +160,42 @@ describe('mic controller', () => {
 		t.emit.end()
 		expect(t.spoken).toEqual([])
 		expect(t.states).toHaveLength(before)
+	})
+
+	it('releases the microphone by aborting the session once it ends', () => {
+		const t = setup()
+		t.mic.toggle()
+		t.emit.start()
+		t.emit.result('卵')
+		t.emit.end()
+		expect(t.calls.aborted).toBe(1)
+	})
+
+	it('aborts exactly once after an error followed by the end event', () => {
+		const t = setup()
+		t.mic.toggle()
+		t.emit.start()
+		t.emit.error('network')
+		t.emit.end()
+		expect(t.calls.aborted).toBe(1)
+	})
+
+	it('a late end from an older recognition does not abort the current one', () => {
+		const t = setup()
+		t.mic.toggle()
+		t.emit.start()
+		t.emit.end()
+		t.mic.toggle()
+		t.emit.start()
+		t.emitAt(0).end()
+		expect(t.abortedBy).toEqual([1, 0])
+	})
+
+	it('aborts a session whose end arrived before start returned', () => {
+		const t = setup({ endSynchronously: true })
+		t.mic.toggle()
+		expect(t.calls.aborted).toBe(1)
+		expect(t.mic.state()).toEqual({ kind: 'idle' })
 	})
 
 	it('an aborted error is not shown as an error', () => {

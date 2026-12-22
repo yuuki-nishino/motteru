@@ -165,7 +165,8 @@ test('a second utterance is added after the first, and closing the sheet stops l
 	await expect(sheet.locator('.interim')).toHaveText('とちゅう')
 	await sheet.getByRole('button', { name: '閉じる' }).click()
 	await expect(sheet).toBeHidden()
-	expect(await speech(page, 'aborts')).toBe(1)
+	// 終わった2回は終わるたびに、閉じた1回は閉じたときに、abort される。
+	expect(await speech(page, 'aborts')).toBe(3)
 })
 
 test('there is no mic button when the browser has no speech recognition', async ({ page }) => {
