@@ -229,6 +229,7 @@ span.chk-btn { cursor: default; }
 .examples { display: flex; flex-direction: column; gap: 6px; }
 .examples span { font-size: 13px; color: #5E5D58; background: #F6F5F2; border-radius: 10px; padding: 8px 12px; }
 .sheet .actions .btn { min-height: 52px; font-size: 15px; }
+.receipt-actions .btn { flex: 1; gap: 6px; }
 .progress { display: flex; align-items: center; gap: 8px; }
 .tawrap { position: relative; display: flex; }
 .ta textarea { box-sizing: border-box; padding-bottom: 60px; }

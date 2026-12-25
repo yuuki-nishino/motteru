@@ -30,7 +30,8 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 	const [text, setText] = useState(initialText)
 	const [status, setStatus] = useState<Status>({ kind: 'idle' })
 	const abort = useRef<AbortController | null>(null)
-	const fileInput = useRef<HTMLInputElement>(null)
+	const cameraInput = useRef<HTMLInputElement>(null)
+	const albumInput = useRef<HTMLInputElement>(null)
 	const [cutNote, setCutNote] = useState(false)
 	const latestText = useRef(text)
 	latestText.current = text
@@ -186,27 +187,41 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 						<span key={example}>{example}</span>
 					))}
 				</div>
-				<input
-					ref={fileInput}
-					type="file"
-					accept="image/*"
-					capture="environment"
-					hidden
-					aria-label="レシートの写真"
-					onChange={(e) => {
-						const file = e.target.files?.[0]
-						e.target.value = ''
-						if (file) void submitReceipt(file)
-					}}
-				/>
-				<div className="actions">
-					<button className="btn" type="button" disabled={waiting || listening} onClick={() => fileInput.current?.click()}>
+				{(['camera', 'album'] as const).map((source) => (
+					<input
+						key={source}
+						ref={source === 'camera' ? cameraInput : albumInput}
+						type="file"
+						accept="image/*"
+						// capture があるとカメラだけが開く。ないと iPhone はアルバムとカメラを選ぶメニューを出す。
+						capture={source === 'camera' ? 'environment' : undefined}
+						hidden
+						aria-label={source === 'camera' ? 'レシートの写真' : 'アルバムのレシートの写真'}
+						onChange={(e) => {
+							const file = e.target.files?.[0]
+							e.target.value = ''
+							if (file) void submitReceipt(file)
+						}}
+					/>
+				))}
+				<div className="actions receipt-actions">
+					<button className="btn" type="button" disabled={waiting || listening} onClick={() => cameraInput.current?.click()}>
 						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E1E1C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
 							<path d="M4 8h3l2-3h6l2 3h3v11H4z" />
 							<circle cx="12" cy="13" r="3.5" />
 						</svg>
 						レシートを撮る
 					</button>
+					<button className="btn" type="button" disabled={waiting || listening} onClick={() => albumInput.current?.click()}>
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E1E1C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+							<rect x="4" y="5" width="16" height="14" rx="2" />
+							<circle cx="9" cy="10" r="1.5" />
+							<path d="M20 16l-5-5-9 8" />
+						</svg>
+						写真から選ぶ
+					</button>
+				</div>
+				<div className="actions">
 					<button className="btn pri grow" type="submit" disabled={waiting || listening || !ready} aria-busy={waiting}>
 						{waiting ? 'AIが考えています…' : 'AIに伝える'}
 					</button>

@@ -4,7 +4,7 @@
 
 ## 流れ
 
-1. 入力シートの「レシートを撮る」は `<input type="file" accept="image/*" capture="environment">`。選んだ画像を、ブラウザで長い辺が1600px以下の JPEG（品質 0.85）に縮める（`src/web/receipt/`）。
+1. 入力シートに「レシートを撮る」と「写真から選ぶ」を並べる。撮るほうは `<input type="file" accept="image/*" capture="environment">` でカメラだけが開く。選ぶほうは `capture` を付けないので、iPhone はアルバムとカメラを選ぶメニューを出す（2026-12-25 にユーザーの希望で足した）。選んだ画像を、ブラウザで長い辺が1600px以下の JPEG（品質 0.85）に縮める（`src/web/receipt/`）。
 2. 縮めたバイト列を、そのまま本文にして `POST /api/proposals/receipt`（`content-type: image/jpeg`）。base64 にはしない。
 3. Worker は本文を読み、base64 にして AI に渡す。画像は D1 にも R2 にもログにも書かない。応答を返したら画像への参照は残らない。
 4. 応答を `parseReceiptProposal` で読み、行を補充の操作に直して返す。`ai_usage` には `kind: 'receipt'` の行を1つ書く。
