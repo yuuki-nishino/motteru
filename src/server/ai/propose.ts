@@ -56,5 +56,5 @@ export async function propose<T>(
 		if (!known.has(ref.itemId)) return { kind: 'unparseable' }
 		referenced.add(ref.itemId as ItemId)
 	}
-	return { kind: 'ok', value: outcome.value, items: await loadProposalItems(db, scope, [...referenced], now) }
+	return { kind: 'ok', value: outcome.value, items: await loadProposalItems(db, scope, [...referenced]) }
 }

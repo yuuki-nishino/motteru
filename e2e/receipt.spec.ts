@@ -102,3 +102,37 @@ test('a receipt photo becomes restock proposals, marks what the list already bou
 	await expect(milkRow).toContainText('購入済')
 	await expect(milkRow.locator('.done').first()).toHaveCSS('text-decoration-line', 'line-through')
 })
+
+test('a receipt line remapped to an item the list just bought gets the restocked mark', async ({ page }) => {
+	await startHousehold(page, 'receipt-remap')
+	await seed(page)
+	const inventory = await (await page.request.get('/api/inventory')).json()
+	// AI が卵の行を新しい品目と読み、ユーザーが「卵」に当てはめ直す。
+	const reply = {
+		purchasedOn: null,
+		lines: [{ receiptName: 'タマゴMS', item: { kind: 'new', name: 'タマゴMS', categoryName: inventory.categories[0].name }, quantity: 1, expiresOn: null }],
+	}
+	await page.route('**/api/proposals/receipt', (route) =>
+		route.continue({
+			headers: {
+				...route.request().headers(),
+				'x-e2e-login-secret': secret ?? '',
+				'x-e2e-ai-reply': Buffer.from(JSON.stringify(reply), 'utf8').toString('base64'),
+			},
+		}),
+	)
+
+	await page.goto('/')
+	await page.locator('button.ask').click()
+	const sheet = page.getByRole('dialog', { name: 'AIで更新' })
+	await sheet.getByRole('button', { name: 'レシートで登録' }).click()
+	await sheet.getByLabel('アルバムのレシート').setInputFiles(RECEIPT_PHOTO)
+
+	const confirm = page.getByRole('dialog', { name: 'AI の案の確認' })
+	const row = confirm.getByRole('region', { name: '補充' }).locator('li').first()
+	await expect(row).not.toContainText('補充済み')
+	await confirm.getByRole('button', { name: 'タマゴMSを直す' }).click()
+	await confirm.getByLabel('当てはめ直す').selectOption({ label: '卵' })
+	await expect(row).toContainText('補充済み')
+	await expect(row).toContainText('二重に補充しないなら外してください')
+})

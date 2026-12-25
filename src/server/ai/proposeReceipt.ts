@@ -1,7 +1,7 @@
 import type { ReceiptProposalResponse } from '../../shared/proposalApi'
 import { type IdFactory, realIds } from '../../shared/ids'
 import { parseReceiptProposal } from '../../shared/proposal'
-import { todayInTokyo } from '../../shared/stock'
+import { addDays, daysLeft, todayInTokyo } from '../../shared/stock'
 import type { HouseholdScope } from '../auth/scope'
 import type { Db } from '../db/client'
 import { bytesToBase64 } from './base64'
@@ -39,12 +39,20 @@ export async function proposeReceipt(
 	)
 	if (proposed.kind !== 'ok') return proposed
 	const { purchasedOn, lines } = proposed.value
+	const today = todayInTokyo(now)
+	// 今日より後の印字は読み違いとみなして捨てる。AI は期限をその日付から数えたので、同じ日数だけ前にずらして今日から数え直す。
+	const ahead = purchasedOn !== null && purchasedOn > today ? daysLeft(purchasedOn, today) : 0
 	return {
 		kind: 'ok',
 		response: {
-			operations: lines.map((line) => ({ kind: 'restock', item: line.item, quantity: line.quantity, expiresOn: line.expiresOn })),
+			operations: lines.map((line) => ({
+				kind: 'restock',
+				item: line.item,
+				quantity: line.quantity,
+				expiresOn: line.expiresOn && addDays(line.expiresOn, -ahead),
+			})),
 			items: proposed.items,
-			purchasedOn: purchasedOn !== null && purchasedOn > todayInTokyo(now) ? null : purchasedOn,
+			purchasedOn: ahead > 0 ? null : purchasedOn,
 		},
 	}
 }

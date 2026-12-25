@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useReducer, useState } from 'react'
-import { type InventoryResponse, MAX_STOCK_QUANTITY, type StockError } from '../../shared/api'
+import { type InventoryResponse, MAX_STOCK_QUANTITY, type ShoppingResponse, type StockError } from '../../shared/api'
 import { listQuantity, todayInTokyo } from '../../shared/stock'
 import type { ProposalResponse } from '../../shared/proposalApi'
-import { applyProposal, fetchInventory } from '../api'
+import { applyProposal, fetchInventory, fetchShopping } from '../api'
 import { FAILED_MESSAGE, monthDay, stockErrorMessage } from '../format'
 import {
 	type Categories,
@@ -40,7 +40,10 @@ type ItemInfo = {
 	storeName: string | null
 }
 
-type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; inventory: InventoryResponse; categories: Categories }
+type Load =
+	| { kind: 'loading' }
+	| { kind: 'failed' }
+	| { kind: 'ready'; inventory: InventoryResponse; shopping: ShoppingResponse; categories: Categories }
 
 // The server makes a new item with this unit; the proposal does not carry one.
 const NEW_ITEM_UNIT = '個'
@@ -57,8 +60,13 @@ const BLOCKER_MESSAGE = {
 	tooMany: '一度に反映できるのは100件までです。いくつか外してください。',
 } as const
 
-function itemInfos(inventory: InventoryResponse, proposal: ProposalResponse): ReadonlyMap<string, ItemInfo> {
+// リストの印は、案が指した品目だけでなく、当てはめ直しで選べる全品目に要るので、買い物リストから引く。
+// GET /api/shopping は、まだ買っていない項目と、BOUGHT_VISIBLE_HOURS 以内に買った項目を返す。
+function itemInfos(inventory: InventoryResponse, shopping: ShoppingResponse, proposal: ProposalResponse): ReadonlyMap<string, ItemInfo> {
 	const storeName = new Map(inventory.stores.map((store) => [store.id as string, store.name]))
+	const listed = (state: 'open' | 'bought') => new Set<string>(shopping.entries.filter((entry) => entry.state === state).map((entry) => entry.itemId))
+	const open = listed('open')
+	const bought = listed('bought')
 	const infos = new Map<string, ItemInfo>()
 	for (const item of inventory.items) {
 		infos.set(item.id, {
@@ -66,8 +74,8 @@ function itemInfos(inventory: InventoryResponse, proposal: ProposalResponse): Re
 			unit: item.unit,
 			quantity: item.quantity,
 			minQuantity: item.minQuantity,
-			onList: false,
-			boughtRecently: false,
+			onList: open.has(item.id),
+			boughtRecently: bought.has(item.id),
 			storeName: (item.usualStoreId && storeName.get(item.usualStoreId)) || null,
 		})
 	}
@@ -78,8 +86,8 @@ function itemInfos(inventory: InventoryResponse, proposal: ProposalResponse): Re
 			unit: known?.unit ?? '',
 			quantity: item.quantity,
 			minQuantity: item.minQuantity,
-			onList: item.onList,
-			boughtRecently: item.boughtRecently,
+			onList: open.has(item.id),
+			boughtRecently: bought.has(item.id),
 			storeName: item.usualStoreName,
 		})
 	}
@@ -115,11 +123,11 @@ export function Confirm({ proposal, origin, text, onBack, onCancel, onApplied }:
 	useEffect(() => {
 		let live = true
 		setLoad({ kind: 'loading' })
-		fetchInventory().then(
-			(inventory) => {
+		Promise.all([fetchInventory(), fetchShopping()]).then(
+			([inventory, shopping]) => {
 				if (!live) return
 				const [first, ...rest] = inventory.categories
-				setLoad(first ? { kind: 'ready', inventory, categories: [first, ...rest] } : { kind: 'failed' })
+				setLoad(first ? { kind: 'ready', inventory, shopping, categories: [first, ...rest] } : { kind: 'failed' })
 			},
 			() => live && setLoad({ kind: 'failed' }),
 		)
@@ -141,7 +149,7 @@ export function Confirm({ proposal, origin, text, onBack, onCancel, onApplied }:
 				</header>
 				<p className="src">{origin.kind === 'receipt' ? 'レシートの写真から' : `入力：「${text}」`}</p>
 				{load.kind === 'ready' ? (
-					<Review proposal={proposal} origin={origin} inventory={load.inventory} categories={load.categories} onCancel={onCancel} onApplied={onApplied} />
+					<Review proposal={proposal} origin={origin} inventory={load.inventory} shopping={load.shopping} categories={load.categories} onCancel={onCancel} onApplied={onApplied} />
 				) : (
 					<>
 						<main className="cf-body">
@@ -172,18 +180,19 @@ type ReviewProps = {
 	proposal: ProposalResponse
 	origin: DraftOrigin
 	inventory: InventoryResponse
+	shopping: ShoppingResponse
 	categories: Categories
 	onCancel: () => void
 	onApplied: () => void
 }
 
-function Review({ proposal, origin, inventory, categories, onCancel, onApplied }: ReviewProps) {
+function Review({ proposal, origin, inventory, shopping, categories, onCancel, onApplied }: ReviewProps) {
 	const [draft, dispatch] = useReducer(draftReducer, undefined, () => draftFromProposal(proposal, categories, origin))
 	const [requestId] = useState(() => crypto.randomUUID())
 	const [editing, setEditing] = useState<string | null>(null)
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string | null>(null)
-	const infos = useMemo(() => itemInfos(inventory, proposal), [inventory, proposal])
+	const infos = useMemo(() => itemInfos(inventory, shopping, proposal), [inventory, shopping, proposal])
 	const sortedItems = useMemo(
 		() => [...inventory.items].sort((a, b) => a.name.localeCompare(b.name, 'ja')),
 		[inventory.items],

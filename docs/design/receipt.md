@@ -49,8 +49,8 @@ type ReceiptProposalResponse = ProposalResponse & { purchasedOn: LocalDate | nul
 ```
 
 - 行はレシートの上から順に、`{ kind: 'restock', item, quantity, expiresOn }` にする。同じ品目の行をまとめない（確認画面で1行ずつ外せるように）。
-- `purchasedOn` は今日より後なら `null` にする。
-- `ProposalItem` に `boughtRecently: boolean` を足した。その品目の買い物リストの項目に、今から `BOUGHT_VISIBLE_HOURS`（24時間）以内に `bought` になったものがあれば `true`。基準は反映する今で、レシートの日付ではない（[ADR 0011](../adr/0011-receipt-bought-mark-and-purchase-date.md)）。文章の案でも同じ値を返し、確認画面はどちらでも印を出す。
+- `purchasedOn` は今日より後なら読み違いとみなして `null` にする。AI は期限をその日付から数えているので、各行の `expiresOn` を同じ日数だけ前にずらし、今日から数え直す（年を読み違えたとき、期限が1年先になり、その日数を賞味期間として覚えてしまうのを防ぐ）。
+- 「補充済み」は、その品目の買い物リストの項目に、今から `BOUGHT_VISIBLE_HOURS`（24時間）以内に `bought` になったものがあるとき。基準は反映する今で、レシートの日付ではない（[ADR 0011](../adr/0011-receipt-bought-mark-and-purchase-date.md)）。確認画面が `GET /api/shopping` から引くので、当てはめ直した行にも出る。文章の案でも同じ。
 
 ## 反映
 
@@ -70,7 +70,7 @@ type ApplyProposalRequest =
 
 - 入力シートの見出しの横に「レシートで登録」。縮めている間と AI を待つ間は、文章と同じ表示。失敗の文言は、`unparseable` が「レシートを読み取れませんでした。明るい場所で、レシート全体が入るように撮り直してください。」、`image_too_large` と縮められなかったときが「画像を読み込めませんでした。別の写真でお試しください。」。
 - 確認画面は、`source: 'receipt'` のとき上に「購入日」の日付の欄を出す（初期値は `purchasedOn`、なければ今日。今日より後は選べない）。
-- 「補充済み」の印は、補充の行で `boughtRecently` の品目につける。印の横に「買い物リストで補充済みです。二重に補充しないなら外してください」。自動では外さない。
+- 「補充済み」の印は、補充の行で、24時間以内にリストで買った品目につける。印の横に「買い物リストで補充済みです。二重に補充しないなら外してください」。自動では外さない。
 
 ## CPU 時間（2026-12-22、ステージングで `wrangler tail` の `cpuTime`）
 

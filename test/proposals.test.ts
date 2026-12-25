@@ -71,9 +71,9 @@ describe('POST /api/proposals/text', () => {
 		expect(body.operations.map((op) => op.kind)).toEqual(['restock', 'restock', 'restock', 'consume', 'addToList'])
 		const byName = new Map(body.items.map((i) => [i.name, i]))
 		expect(body.items).toHaveLength(5)
-		expect(byName.get('醤油')).toMatchObject({ id: items.shoyu.id, quantity: 1, minQuantity: 1, usualStoreName: null, onList: false })
-		expect(byName.get('卵')).toMatchObject({ quantity: 0, minQuantity: 2, onList: true })
-		expect(byName.get('洗剤')).toMatchObject({ usualStoreName: 'ドラッグストアB', onList: false })
+		expect(byName.get('醤油')).toMatchObject({ id: items.shoyu.id, quantity: 1, minQuantity: 1, usualStoreName: null })
+		expect(byName.get('卵')).toMatchObject({ quantity: 0, minQuantity: 2 })
+		expect(byName.get('洗剤')).toMatchObject({ usualStoreName: 'ドラッグストアB' })
 
 		expect(ai.calls).toHaveLength(1)
 		expect(ai.calls[0]?.user).toBe(SENTENCE)

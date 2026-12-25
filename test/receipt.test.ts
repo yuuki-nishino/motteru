@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import wranglerConfig from '../wrangler.jsonc?raw'
 import { bytesToBase64 } from '../src/server/ai/base64'
 import { costMicroYen } from '../src/server/ai/model'
-import { proposalResponseSchema, MAX_RECEIPT_BYTES, receiptProposalResponseSchema } from '../src/shared/proposalApi'
-import { BOUGHT_VISIBLE_HOURS } from '../src/shared/stock'
+import { MAX_RECEIPT_BYTES, receiptProposalResponseSchema } from '../src/shared/proposalApi'
 import { countRows, fakeAi, harness, resetDb, testEnv } from './helpers'
 import { member } from './member'
 
@@ -11,7 +10,6 @@ beforeEach(resetDb)
 beforeEach(() => vi.restoreAllMocks())
 
 const NOW = new Date('2026-12-22T03:00:00Z')
-const HOUR_MS = 60 * 60 * 1000
 
 // 先頭だけ JPEG の印で、残りは判別しやすい擬似乱数。
 function jpeg(size: number, seed = 7): Uint8Array {
@@ -107,6 +105,22 @@ describe('POST /api/proposals/receipt', () => {
 		expect(receiptProposalResponseSchema.parse(await (await receipt()).json()).purchasedOn).toBeNull()
 		date.value = '2026-12-22'
 		expect(receiptProposalResponseSchema.parse(await (await receipt()).json()).purchasedOn).toBe('2026-12-22')
+	})
+
+	it('moves the expiry dates back by as many days as a future printed date was ahead, so they count from today', async () => {
+		// 年を読み違えた例。今日は 2026-12-22。
+		const { receipt } = await setup((ids) =>
+			JSON.stringify({
+				purchasedOn: '2027-12-20',
+				lines: [
+					{ receiptName: 'ギュウニュウ', item: { kind: 'existing', itemId: ids.milk }, quantity: 1, expiresOn: '2027-12-27' },
+					{ receiptName: 'タマゴ', item: { kind: 'existing', itemId: ids.egg }, quantity: 1, expiresOn: null },
+				],
+			}),
+		)
+		const body = receiptProposalResponseSchema.parse(await (await receipt()).json())
+		expect(body.purchasedOn).toBeNull()
+		expect(body.operations.map((op) => op.kind === 'restock' && op.expiresOn)).toEqual(['2026-12-29', null])
 	})
 
 	it('reads a reply without purchasedOn or expiresOn as nulls', async () => {
@@ -264,57 +278,6 @@ describe('the receipt image is never written', () => {
 
 	it('has no R2 bucket configured', () => {
 		expect(wranglerConfig).not.toMatch(/r2_buckets/)
-	})
-})
-
-describe('boughtRecently', () => {
-	// リストで「買った」にした時刻を、反映する今（deps.now）から時間をさかのぼって決める。
-	async function boughtAgo(hoursAgo: number) {
-		let now = NOW
-		const { h, m, items, receipt, ai } = await setup((ids) => JSON.stringify({ purchasedOn: null, lines: [{ receiptName: 'x', item: { kind: 'existing', itemId: ids.milk }, quantity: 1, expiresOn: null }] }), { now: () => now })
-		void h
-		await m.send('POST', '/api/shopping', { lines: [{ itemId: items.milk.id, quantity: 1 }] })
-		const entry = (await testEnv().DB.prepare('SELECT id FROM shopping_list_entry').first<{ id: string }>())?.id
-		now = new Date(NOW.getTime() - hoursAgo * HOUR_MS)
-		expect((await m.send('POST', `/api/shopping/${entry}/check`, { requestId: crypto.randomUUID(), quantity: 1, expiresOn: null })).status).toBe(200)
-		now = NOW
-		const res = await receipt()
-		expect(res.status).toBe(200)
-		return { body: receiptProposalResponseSchema.parse(await res.json()), m, ai }
-	}
-
-	it('is true for an entry bought 23 hours before now', async () => {
-		const { body } = await boughtAgo(BOUGHT_VISIBLE_HOURS - 1)
-		expect(body.items[0]).toMatchObject({ name: '牛乳', boughtRecently: true, onList: false })
-	})
-
-	it('is false for an entry bought 25 hours before now', async () => {
-		const { body } = await boughtAgo(BOUGHT_VISIBLE_HOURS + 1)
-		expect(body.items[0]).toMatchObject({ name: '牛乳', boughtRecently: false })
-	})
-
-	it('is false for an entry that is still open, and for an item never on the list', async () => {
-		const { m, items, receipt } = await setup((ids) =>
-			JSON.stringify({ purchasedOn: null, lines: [ids.milk, ids.egg].map((itemId) => ({ receiptName: 'x', item: { kind: 'existing', itemId }, quantity: 1, expiresOn: null })) }),
-		)
-		await m.send('POST', '/api/shopping', { lines: [{ itemId: items.milk.id, quantity: 1 }] })
-		const body = receiptProposalResponseSchema.parse(await (await receipt()).json())
-		expect(body.items.map((i) => [i.name, i.onList, i.boughtRecently]).sort()).toEqual([['卵', false, false], ['牛乳', true, false]])
-	})
-
-	it('is the same in the text proposal', async () => {
-		let now = NOW
-		const ai = fakeAi((call) => JSON.stringify({ operations: [{ kind: 'restock', item: { kind: 'existing', itemId: /([0-9a-f-]{36}) \| 牛乳/.exec(call.system)?.[1] }, quantity: 1, expiresOn: null }] }))
-		const h = harness({ ai, now: () => now })
-		const m = await member(h, 'alice')
-		const milk = await m.item({ name: '牛乳' })
-		await m.send('POST', '/api/shopping', { lines: [{ itemId: milk.id, quantity: 1 }] })
-		const entry = (await testEnv().DB.prepare('SELECT id FROM shopping_list_entry').first<{ id: string }>())?.id
-		now = new Date(NOW.getTime() - 2 * HOUR_MS)
-		await m.send('POST', `/api/shopping/${entry}/check`, { requestId: crypto.randomUUID(), quantity: 1, expiresOn: null })
-		now = NOW
-		const res = await m.send('POST', '/api/proposals/text', { text: '牛乳を買った' })
-		expect(proposalResponseSchema.parse(await res.json()).items[0]).toMatchObject({ boughtRecently: true })
 	})
 })
 

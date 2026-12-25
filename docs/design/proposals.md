@@ -48,11 +48,12 @@ type ProposalItem = {
 	quantity: number          // 今の個数
 	minQuantity: number | null
 	usualStoreName: string | null
-	onList: boolean           // open なリスト項目があるか
 }
 ```
 
-確認画面は、これで「使い切り（1本 → 0本）」「必需品です。リストにも入れますか？」「買い物リストの『卵』を買ったにします」「ドラッグストアB」を出す。当てはめ直すときの品目の一覧は、既存の `GET /api/inventory` を使う。
+確認画面は、これで「使い切り（1本 → 0本）」「必需品です。リストにも入れますか？」「ドラッグストアB」を出す。当てはめ直すときの品目の一覧は、既存の `GET /api/inventory` を使う。
+
+リストの印（「買い物リストの『卵』を買ったにします」と「補充済み」）は、案ではなく `GET /api/shopping` から引く。当てはめ直しで案が指していない品目を選んでも印が出るように（PR11 のレビューで見つかった。それまでは `ProposalItem.onList` を使っていて、当てはめ直すと印が消えていた）。
 
 ## 反映
 
@@ -151,6 +152,6 @@ type ShelfLife = { kind: 'unknown' } | { kind: 'none' } | { kind: 'days'; days: 
 ## レシートで変わったこと（PR11）
 
 - 文章とレシートは `src/server/ai/propose.ts` の `propose` を共有する。マスタを読む、AI を呼ぶ、`ai_usage` を書く、応答を読む、マスタにない既存 ID を断る、案が指す品目を読む、までが同じ。違いは `kind`、プロンプト、応答の読み方、案が指す品目の取り出し方。
-- `loadProposalItems` は `now` を取り、`boughtRecently` を返す。`shopping_list_entry` の `state = 'bought'` かつ `bought_at >= now - BOUGHT_VISIBLE_HOURS` の項目があるか（部分インデックス `shopping_household_bought`）。
+- 確認画面は `GET /api/inventory` と `GET /api/shopping` を並べて読む。`open` の項目がある品目は「リストにある」、`bought` の項目（`GET /api/shopping` は `BOUGHT_VISIBLE_HOURS` 以内のものだけ返す）がある品目は「補充済み」。
 - 反映は、補充のロットの購入日を `planApply` の中で決める（`receipt` なら `purchasedOn ?? 今日`、`text` なら今日）。今日より後の `purchasedOn` は、ルートが 400 `invalid_request` にする。
 - 詳しくは [receipt.md](receipt.md)。

@@ -15,8 +15,6 @@ export const proposalItemSchema = z.object({
 	quantity: z.number().int().min(0),
 	minQuantity: z.number().int().min(1).nullable(),
 	usualStoreName: z.string().nullable(),
-	onList: z.boolean(),
-	boughtRecently: z.boolean(), // 買い物リストで BOUGHT_VISIBLE_HOURS 以内に bought になった項目がある。確認画面の「補充済み」
 })
 export type ProposalItemDto = z.infer<typeof proposalItemSchema>
 
