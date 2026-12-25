@@ -15,7 +15,7 @@ type Props = {
 
 type FailureReason = 'unparseable' | 'unavailable' | 'receiptUnparseable' | 'imageUnreadable'
 
-type Status = { kind: 'idle' } | { kind: 'waiting' } | { kind: 'failed'; reason: FailureReason }
+type Status = { kind: 'idle' } | { kind: 'waiting'; on: 'text' | 'receipt' } | { kind: 'failed'; reason: FailureReason }
 
 const FAILURE_MESSAGE: Record<FailureReason, string> = {
 	unparseable: '読み取れませんでした。書き方を変えて、もう一度お試しください。',
@@ -52,7 +52,7 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 		if (waiting || listening || !ready) return
 		const controller = new AbortController()
 		abort.current = controller
-		setStatus({ kind: 'waiting' })
+		setStatus({ kind: 'waiting', on: 'text' })
 		try {
 			const outcome = await createTextProposal(text.trim(), controller.signal)
 			if (controller.signal.aborted) return
@@ -68,7 +68,7 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 		if (waiting || listening) return
 		const controller = new AbortController()
 		abort.current = controller
-		setStatus({ kind: 'waiting' })
+		setStatus({ kind: 'waiting', on: 'receipt' })
 		try {
 			const image = await shrinkReceipt(file)
 			if (controller.signal.aborted) return
@@ -175,10 +175,10 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 						{FAILURE_MESSAGE[status.reason]}
 					</p>
 				)}
-				{waiting && (
+				{status.kind === 'waiting' && (
 					<p className="info progress" role="status">
 						<span className="spin" aria-hidden="true" />
-						AI が考えています。数秒かかります。
+						{status.on === 'receipt' ? 'AI がレシートを読んでいます。長いレシートは30秒ほどかかります。' : 'AI が考えています。数秒かかります。'}
 					</p>
 				)}
 				<div className="examples">

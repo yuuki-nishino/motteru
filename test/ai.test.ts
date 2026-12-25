@@ -44,6 +44,7 @@ describe('openaiClient', () => {
 		await openaiClient('sk-test')({ system: 'S', user: 'U"\\', image: { base64, mime: 'image/jpeg' } })
 		const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
 		const body = JSON.parse(await new Response(init.body).text())
+		expect(body.max_completion_tokens).toBe(8192)
 		expect(body.messages).toEqual([
 			{ role: 'system', content: 'S' },
 			{

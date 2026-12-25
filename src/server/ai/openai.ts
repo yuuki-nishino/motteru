@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { type AiClient, type AiImage, TEXT_MODEL } from './model'
 
-const MAX_OUTPUT_TOKENS = 2000
+// レシートは行ごとに品目と期限を返すので長い。実物の24行のレシートで出力が 3848 トークン、約21秒かかった（2026-12-25 の評価）。
+const MAX_OUTPUT_TOKENS = { text: 2000, image: 8192 }
 const IMAGE_SLOT = '__IMAGE_BASE64__'
-const TIMEOUT_MS = 30_000
+const TIMEOUT_MS = { text: 30_000, image: 60_000 }
 
 const responseSchema = z.object({
 	choices: z.array(z.object({ message: z.object({ content: z.string().nullable() }) })).min(1),
@@ -22,7 +23,7 @@ export const openaiClient =
 		// 画像の base64（数百 KB）を JSON.stringify に通さず、Blob でつなぐ。ステージングで 378 KB の画像の CPU 時間の中央値が 13ms から 9.5ms になった（各10回）。
 		const json = JSON.stringify({
 			model: TEXT_MODEL,
-			max_completion_tokens: MAX_OUTPUT_TOKENS,
+			max_completion_tokens: MAX_OUTPUT_TOKENS[image ? 'image' : 'text'],
 			response_format: { type: 'json_object' },
 			messages: [
 				{ role: 'system', content: system },
@@ -35,7 +36,7 @@ export const openaiClient =
 			method: 'POST',
 			headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
 			body,
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			signal: AbortSignal.timeout(TIMEOUT_MS[image ? 'image' : 'text']),
 		})
 		if (!response.ok) throw new Error(`OpenAI responded ${response.status}`)
 		const parsed = responseSchema.parse(await response.json())
