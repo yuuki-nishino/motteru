@@ -37,6 +37,28 @@ describe('openaiClient', () => {
 		expect(init.signal).toBeInstanceOf(AbortSignal)
 	})
 
+	it('sends the image as a data URL part after the text, and the body is valid JSON even when an item name looks like a placeholder', async () => {
+		const fetchMock = vi.fn(async () => Response.json(okBody))
+		vi.stubGlobal('fetch', fetchMock)
+		const base64 = '/9j/'.padEnd(400_000, 'A+/=')
+		// 品目名は世帯の人が自由に付けられ、システムプロンプトに入る。
+		const system = 'S __IMAGE_BASE64__'
+		await openaiClient('sk-test')({ system, user: 'U"\\ __IMAGE_BASE64__', image: { base64, mime: 'image/jpeg' } })
+		const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+		const body = JSON.parse(await new Response(init.body).text())
+		expect(body.max_completion_tokens).toBe(8192)
+		expect(body.messages).toEqual([
+			{ role: 'system', content: system },
+			{
+				role: 'user',
+				content: [
+					{ type: 'text', text: 'U"\\ __IMAGE_BASE64__' },
+					{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64}` } },
+				],
+			},
+		])
+	})
+
 	it('throws on a non-2xx response and on a missing key without calling OpenAI', async () => {
 		const fetchMock = vi.fn(async () => new Response('nope', { status: 500 }))
 		vi.stubGlobal('fetch', fetchMock)

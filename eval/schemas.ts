@@ -28,6 +28,7 @@ export const expectedReceiptLineSchema = z.object({
 export const receiptCaseFileSchema = z.object({
 	image: z.string().regex(/\.(jpe?g|png|heic)$/i),
 	today: localDateSchema.optional(),
+	purchasedOn: localDateSchema.optional(), // レシートに印字された日付。書けば採点する
 	expected: z.array(expectedReceiptLineSchema),
 })
 export type ReceiptCaseFile = z.infer<typeof receiptCaseFileSchema>

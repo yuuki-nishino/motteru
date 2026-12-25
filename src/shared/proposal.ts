@@ -31,14 +31,19 @@ export type Operation = z.infer<typeof operationSchema>
 export const textProposalSchema = z.object({ operations: z.array(operationSchema) })
 export type TextProposal = z.infer<typeof textProposalSchema>
 
+// 期限と購入日は、書かれていなければ null として読む。評価の採点は品目と個数だけを見る。
 export const receiptLineSchema = z.object({
 	receiptName: z.string(),
 	item: itemRefSchema,
 	quantity: quantitySchema,
+	expiresOn: localDateSchema.nullable().default(null),
 })
 export type ReceiptLine = z.infer<typeof receiptLineSchema>
 
-export const receiptProposalSchema = z.object({ lines: z.array(receiptLineSchema) })
+export const receiptProposalSchema = z.object({
+	purchasedOn: localDateSchema.nullable().default(null),
+	lines: z.array(receiptLineSchema),
+})
 export type ReceiptProposal = z.infer<typeof receiptProposalSchema>
 
 export type Outcome<T> = { kind: 'ok'; value: T } | { kind: 'unparseable'; reason: string }
@@ -84,3 +89,5 @@ export function parseJsonObject<T>(raw: string, schema: z.ZodType<T>): Outcome<T
 export const expiryAnswerSchema = z.object({ expiresOn: localDateSchema.nullable() })
 
 export const parseProposal = (raw: string): Outcome<TextProposal> => parseJsonObject(raw, textProposalSchema)
+
+export const parseReceiptProposal = (raw: string): Outcome<ReceiptProposal> => parseJsonObject(raw, receiptProposalSchema)

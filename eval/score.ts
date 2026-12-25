@@ -121,12 +121,13 @@ export type ReceiptScore = {
 	precisionBase: number
 	nameCorrect: number
 	nameTotal: number
+	dateCorrect: boolean | null // 期待の購入日がないケースは null
 }
 
 const sameReceiptLine = (a: ExpectedReceiptLine, b: ExpectedReceiptLine): boolean =>
 	sameRef(a.item, b.item) && a.quantity === b.quantity
 
-export function scoreReceipt(expected: readonly ExpectedReceiptLine[], raw: string): ReceiptScore {
+export function scoreReceipt(expected: readonly ExpectedReceiptLine[], raw: string, purchasedOn?: LocalDate): ReceiptScore {
 	const outcome = parseJsonObject(raw, receiptProposalSchema)
 	if (outcome.kind === 'unparseable') {
 		return {
@@ -137,6 +138,7 @@ export function scoreReceipt(expected: readonly ExpectedReceiptLine[], raw: stri
 			precisionBase: Math.max(expected.length, 1),
 			nameCorrect: 0,
 			nameTotal: expected.length,
+			dateCorrect: purchasedOn === undefined ? null : false,
 		}
 	}
 	const predicted = outcome.value.lines
@@ -148,7 +150,13 @@ export function scoreReceipt(expected: readonly ExpectedReceiptLine[], raw: stri
 		precisionBase: predicted.length,
 		nameCorrect: countMatches(expected, predicted, (a, b) => sameRef(a.item, b.item)),
 		nameTotal: expected.length,
+		dateCorrect: purchasedOn === undefined ? null : outcome.value.purchasedOn === purchasedOn,
 	}
+}
+
+export const receiptDateAccuracy = (scores: readonly ReceiptScore[]): number | null => {
+	const scored = scores.flatMap((s) => (s.dateCorrect === null ? [] : [s.dateCorrect]))
+	return ratio(scored.filter(Boolean).length, scored.length)
 }
 
 export const receiptRecall = (scores: readonly ReceiptScore[]): number | null =>

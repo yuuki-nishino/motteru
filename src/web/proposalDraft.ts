@@ -16,7 +16,17 @@ export type DraftRow =
 
 export type NewItemDraft = { name: string; categoryId: CategoryId }
 
+// Where the proposal came from. A receipt carries the date printed on it, which the user can edit
+// (null = let the server use the day it is applied).
+export type DraftOrigin = { kind: 'text' } | { kind: 'receipt'; purchasedOn: LocalDate | null }
+
+export const receiptOrigin = (printed: LocalDate | null, today: LocalDate): DraftOrigin => ({
+	kind: 'receipt',
+	purchasedOn: printed ?? today,
+})
+
 export type Draft = {
+	origin: DraftOrigin
 	rows: readonly DraftRow[]
 	newItems: Readonly<Record<string, NewItemDraft>>
 	nextRowId: number
@@ -29,6 +39,7 @@ export type DraftAction =
 	| { type: 'remap'; rowId: string; to: DraftItem }
 	| { type: 'editNew'; key: string; patch: Partial<NewItemDraft> }
 	| { type: 'listForConsume'; rowId: string }
+	| { type: 'purchasedOn'; date: string; today: LocalDate }
 
 export type Categories = readonly [CategoryDto, ...CategoryDto[]]
 
@@ -46,7 +57,15 @@ export const expiryDate = (expiry: Expiry): LocalDate | null => (expiry.kind ===
 const sameItem = (a: DraftItem, b: DraftItem) =>
 	a.kind === 'existing' ? b.kind === 'existing' && a.itemId === b.itemId : b.kind === 'new' && a.key === b.key
 
-export function draftFromProposal(proposal: ProposalResponse, categories: Categories): Draft {
+// The 補充済み mark: a restock of an item whose shopping-list entry was bought within BOUGHT_VISIBLE_HOURS.
+export const showsRestockedMark = (row: DraftRow, boughtRecently: boolean): boolean =>
+	boughtRecently && row.included && row.kind === 'restock' && row.item.kind === 'existing'
+
+export function draftFromProposal(
+	proposal: ProposalResponse,
+	categories: Categories,
+	origin: DraftOrigin = { kind: 'text' },
+): Draft {
 	const newItems: Record<string, NewItemDraft> = {}
 	const keyByName = new Map<string, string>()
 	const resolve = (ref: ItemRef): DraftItem => {
@@ -86,7 +105,7 @@ export function draftFromProposal(proposal: ProposalResponse, categories: Catego
 				return { ...base, ...refs, kind: 'addToList', included: true, quantity: op.quantity }
 		}
 	})
-	return { rows, newItems, nextRowId: rows.length + 1 }
+	return { origin, rows, newItems, nextRowId: rows.length + 1 }
 }
 
 export const isActive = (row: DraftRow): boolean => row.included && !(row.kind === 'consume' && row.item.kind === 'new')
@@ -124,6 +143,12 @@ export function draftReducer(draft: Draft, action: DraftAction): Draft {
 			const current = draft.newItems[action.key]
 			if (!current) return draft
 			return { ...draft, newItems: { ...draft.newItems, [action.key]: { ...current, ...action.patch } } }
+		}
+		case 'purchasedOn': {
+			if (draft.origin.kind !== 'receipt') return draft
+			const parsed = localDateSchema.safeParse(action.date)
+			const purchasedOn = parsed.success ? (parsed.data > action.today ? action.today : parsed.data) : null
+			return { ...draft, origin: { kind: 'receipt', purchasedOn } }
 		}
 		case 'listForConsume': {
 			const source = draft.rows.find((row) => row.id === action.rowId)
@@ -186,5 +211,7 @@ export function toApplyRequest(draft: Draft, requestId: string): ApplyProposalRe
 				return [{ kind: 'addToList', item: toRef(row.item), quantity: row.quantity }]
 		}
 	})
-	return { requestId, source: 'text', newItems, operations }
+	return draft.origin.kind === 'receipt'
+		? { requestId, source: 'receipt', purchasedOn: draft.origin.purchasedOn, newItems, operations }
+		: { requestId, source: 'text', newItems, operations }
 }

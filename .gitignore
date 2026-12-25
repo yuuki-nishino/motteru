@@ -17,3 +17,4 @@ eval/data/receipts/*
 eval/reports/*
 !eval/reports/example-*
 eval/.env
+.claude/worktrees/

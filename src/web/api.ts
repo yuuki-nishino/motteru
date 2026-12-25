@@ -33,8 +33,10 @@ import {
 	type AiUsageResponse,
 	type ApplyProposalRequest,
 	type ProposalResponse,
+	type ReceiptProposalResponse,
 	aiUsageResponseSchema,
 	proposalResponseSchema,
+	receiptProposalResponseSchema,
 } from '../shared/proposalApi'
 
 const inFlightWrites = new Set<Promise<unknown>>()
@@ -238,6 +240,23 @@ export async function createTextProposal(text: string, signal: AbortSignal): Pro
 	if (res.ok) return { kind: 'ok', proposal: proposalResponseSchema.parse(await res.json()) }
 	if (res.status === 422) return { kind: 'unparseable' }
 	throw new Error(`POST /api/proposals/text failed: ${res.status}`)
+}
+
+export type ReceiptOutcome =
+	| { kind: 'ok'; proposal: ReceiptProposalResponse }
+	| { kind: 'unparseable' | 'too_large' | 'unavailable' }
+
+export async function createReceiptProposal(image: Blob, signal: AbortSignal): Promise<ReceiptOutcome> {
+	const res = await fetch('/api/proposals/receipt', {
+		method: 'POST',
+		headers: { 'content-type': 'image/jpeg' },
+		body: image,
+		signal,
+	})
+	if (res.ok) return { kind: 'ok', proposal: receiptProposalResponseSchema.parse(await res.json()) }
+	if (res.status === 422) return { kind: 'unparseable' }
+	if (res.status === 413) return { kind: 'too_large' }
+	return { kind: 'unavailable' }
 }
 
 export async function applyProposal(request: ApplyProposalRequest): Promise<StockOutcome<StockResponse>> {

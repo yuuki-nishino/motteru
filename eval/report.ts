@@ -14,6 +14,7 @@ import {
 	RECEIPT_CALLS_PER_MONTH,
 	RECEIPTS_PER_WEEK,
 	receiptPrecision,
+	receiptDateAccuracy,
 	receiptRecall,
 	type ExpiryScore,
 	type ReceiptScore,
@@ -62,6 +63,7 @@ type Metrics = {
 	expiry: number | null
 	recall: number | null
 	precision: number | null
+	purchaseDate: number | null
 }
 
 const metricsOf = (run: RunResult): Metrics => ({
@@ -70,6 +72,7 @@ const metricsOf = (run: RunResult): Metrics => ({
 	expiry: expiryRate(run.expiry),
 	recall: receiptRecall(run.receipt),
 	precision: receiptPrecision(run.receipt),
+	purchaseDate: receiptDateAccuracy(run.receipt),
 })
 
 const present = (values: readonly (number | null)[]): number[] => values.filter((v): v is number => v !== null)
@@ -84,6 +87,7 @@ export type ModelSummary = {
 	expiry: number | null
 	recall: number | null
 	precision: number | null
+	purchaseDate: number | null
 	spreads: Pick<Metrics, 'operation' | 'name' | 'expiry'> & { runs: number }
 	textCallUsd: number | null
 	receiptCallUsd: number | null
@@ -108,6 +112,7 @@ export function summarize(result: { runs: readonly RunResult[] }): ModelSummary 
 		expiry: meanOf(pick('expiry')),
 		recall: meanOf(pick('recall')),
 		precision: meanOf(pick('precision')),
+		purchaseDate: meanOf(pick('purchaseDate')),
 		spreads: {
 			operation: spreadOf(pick('operation')),
 			name: spreadOf(pick('name')),
@@ -185,11 +190,11 @@ export function renderReport(input: ReportInput): string {
 	out.push('## レシート', '')
 	out.push(
 		table(
-			['モデル', '品目の再現率', '品目の適合率'],
-			summaries.map(({ row, summary }) => [row.id, percent(summary.recall), percent(summary.precision)]),
+			['モデル', '品目の再現率', '品目の適合率', '購入日の正解率'],
+			summaries.map(({ row, summary }) => [row.id, percent(summary.recall), percent(summary.precision), percent(summary.purchaseDate)]),
 		),
 		'',
-		'再現率は、期待の行のうち（品目の指し方、個数）が合った割合。適合率は、答えの行のうち合った割合。',
+		'再現率は、期待の行のうち（品目の指し方、個数）が合った割合。適合率は、答えの行のうち合った割合。購入日の正解率は、期待の購入日を書いたレシートのうち、印字の日付を読めた割合。',
 		'',
 	)
 
