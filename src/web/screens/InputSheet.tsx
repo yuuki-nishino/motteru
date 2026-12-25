@@ -125,7 +125,8 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 						</button>
 					</div>
 				</div>
-				{picking && (
+				{/* 待っている間と聞いている間は、開いていたメニューも閉じる。選んだ写真が何も言わずに捨てられないように。 */}
+				{picking && !waiting && !listening && (
 					<div className="receipt-pick" role="group" aria-label="レシートの写真">
 						<button
 							className="btn"
