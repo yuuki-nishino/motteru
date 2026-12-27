@@ -57,16 +57,12 @@ test('a receipt photo becomes restock proposals, marks what the list already bou
 	await page.goto('/')
 	await page.locator('button.ask').click()
 	const sheet = page.getByRole('dialog', { name: 'AIで更新' })
-	// キーボードに隠れないよう、レシートの入口は見出しの横に1つだけ置き、押すと撮るか選ぶかを出す。
-	await expect(sheet.getByRole('button', { name: '写真を撮る' })).toHaveCount(0)
+	// キーボードに隠れないよう、レシートの入口は見出しの横に1つだけ置く。
+	// 入力に capture を付けないので、iPhone は写真ライブラリとカメラを選ぶメニューを出す。
+	await expect(sheet.getByLabel('レシートの写真')).not.toHaveAttribute('capture')
+	const chooser = page.waitForEvent('filechooser')
 	await sheet.getByRole('button', { name: 'レシートで登録' }).click()
-	const pick = sheet.getByRole('group', { name: 'レシートの写真' })
-	await expect(pick.getByRole('button', { name: '写真を撮る' })).toBeVisible()
-	await expect(pick.getByRole('button', { name: 'アルバムから選ぶ' })).toBeVisible()
-	// アルバムの入力には capture を付けない。付けると iPhone でカメラしか開かない。
-	await expect(sheet.getByLabel('アルバムのレシート')).not.toHaveAttribute('capture')
-	await expect(sheet.getByLabel('カメラで撮るレシート')).toHaveAttribute('capture', 'environment')
-	await sheet.getByLabel('アルバムのレシート').setInputFiles(RECEIPT_PHOTO)
+	await (await chooser).setFiles(RECEIPT_PHOTO)
 
 	const confirm = page.getByRole('dialog', { name: 'AI の案の確認' })
 	await expect(confirm.getByRole('button', { name: '2件を反映' })).toBeVisible()
@@ -125,8 +121,7 @@ test('a receipt line remapped to an item the list just bought gets the restocked
 	await page.goto('/')
 	await page.locator('button.ask').click()
 	const sheet = page.getByRole('dialog', { name: 'AIで更新' })
-	await sheet.getByRole('button', { name: 'レシートで登録' }).click()
-	await sheet.getByLabel('アルバムのレシート').setInputFiles(RECEIPT_PHOTO)
+	await sheet.getByLabel('レシートの写真').setInputFiles(RECEIPT_PHOTO)
 
 	const confirm = page.getByRole('dialog', { name: 'AI の案の確認' })
 	const row = confirm.getByRole('region', { name: '補充' }).locator('li').first()

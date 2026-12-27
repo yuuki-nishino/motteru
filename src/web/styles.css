@@ -234,10 +234,7 @@ span.chk-btn { cursor: default; }
 	display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid #1F6F5C;
 	border-radius: 18px; background: #fff; color: #1F6F5C; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
 }
-.receipt-open[aria-expanded="true"] { background: #EEF5F2; }
 .receipt-open:disabled { opacity: 0.5; cursor: default; }
-.receipt-pick { display: flex; gap: 8px; margin-top: -8px; }
-.receipt-pick .btn { flex: 1; gap: 6px; min-height: 52px; font-size: 15px; }
 .progress { display: flex; align-items: center; gap: 8px; }
 .tawrap { position: relative; display: flex; }
 .ta textarea { box-sizing: border-box; padding-bottom: 60px; }
