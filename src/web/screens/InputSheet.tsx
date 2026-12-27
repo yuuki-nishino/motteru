@@ -30,9 +30,7 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 	const [text, setText] = useState(initialText)
 	const [status, setStatus] = useState<Status>({ kind: 'idle' })
 	const abort = useRef<AbortController | null>(null)
-	const cameraInput = useRef<HTMLInputElement>(null)
-	const albumInput = useRef<HTMLInputElement>(null)
-	const [picking, setPicking] = useState(false)
+	const photoInput = useRef<HTMLInputElement>(null)
 	const [cutNote, setCutNote] = useState(false)
 	const latestText = useRef(text)
 	latestText.current = text
@@ -108,9 +106,8 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 						<button
 							className="receipt-open"
 							type="button"
-							aria-expanded={picking}
 							disabled={waiting || listening}
-							onClick={() => setPicking(!picking)}
+							onClick={() => photoInput.current?.click()}
 						>
 							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
 								<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
@@ -125,40 +122,6 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 						</button>
 					</div>
 				</div>
-				{/* 待っている間と聞いている間は、開いていたメニューも閉じる。選んだ写真が何も言わずに捨てられないように。 */}
-				{picking && !waiting && !listening && (
-					<div className="receipt-pick" role="group" aria-label="レシートの写真">
-						<button
-							className="btn"
-							type="button"
-							onClick={() => {
-								setPicking(false)
-								cameraInput.current?.click()
-							}}
-						>
-							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E1E1C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-								<path d="M4 8h3l2-3h6l2 3h3v11H4z" />
-								<circle cx="12" cy="13" r="3.5" />
-							</svg>
-							写真を撮る
-						</button>
-						<button
-							className="btn"
-							type="button"
-							onClick={() => {
-								setPicking(false)
-								albumInput.current?.click()
-							}}
-						>
-							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E1E1C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-								<rect x="4" y="5" width="16" height="14" rx="2" />
-								<circle cx="9" cy="10" r="1.5" />
-								<path d="M20 16l-5-5-9 8" />
-							</svg>
-							アルバムから選ぶ
-						</button>
-					</div>
-				)}
 				<div className="ta">
 					<span className="sub">買ったもの・使い切ったもの・買い物リストに入れたいものを、話すか書いて伝えてください</span>
 					<div className="tawrap">
@@ -238,23 +201,19 @@ export function InputSheet({ initialText, onProposal, onClose }: Props) {
 						<span key={example}>{example}</span>
 					))}
 				</div>
-				{(['camera', 'album'] as const).map((source) => (
-					<input
-						key={source}
-						ref={source === 'camera' ? cameraInput : albumInput}
-						type="file"
-						accept="image/*"
-						// capture があるとカメラだけが開く。ないと iPhone はアルバムとカメラを選ぶメニューを出す。
-						capture={source === 'camera' ? 'environment' : undefined}
-						hidden
-						aria-label={source === 'camera' ? 'カメラで撮るレシート' : 'アルバムのレシート'}
-						onChange={(e) => {
-							const file = e.target.files?.[0]
-							e.target.value = ''
-							if (file) void submitReceipt(file)
-						}}
-					/>
-				))}
+				<input
+					ref={photoInput}
+					type="file"
+					accept="image/*"
+					// capture を付けない。iPhone は写真ライブラリとカメラを選ぶメニューを出す。付けるとカメラしか開かない。
+					hidden
+					aria-label="レシートの写真"
+					onChange={(e) => {
+						const file = e.target.files?.[0]
+						e.target.value = ''
+						if (file) void submitReceipt(file)
+					}}
+				/>
 				<div className="actions">
 					<button className="btn pri grow" type="submit" disabled={waiting || listening || !ready} aria-busy={waiting}>
 						{waiting ? 'AIが考えています…' : 'AIに伝える'}
