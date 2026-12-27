@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type InventoryItemDto, type InventoryResponse, MAX_CONSUME_LINES } from '../../shared/api'
 import { listQuantity } from '../../shared/stock'
 import { addToShopping, consume, fetchInventory, restock } from '../api'
+import { useCollapsed } from '../collapsed'
 import { FAILED_MESSAGE, monthDay, stockErrorMessage } from '../format'
 import { ItemForm, type ItemFormResult } from './ItemForm'
 
-type Sort = 'name' | 'category' | 'expiry'
+type Sort = 'name' | 'expiry'
 type Mode = { kind: 'list' } | { kind: 'form' }
 type Select = { selected: ReadonlySet<string>; confirming: boolean }
 
-type Props = { go: (to: string) => void }
+type Props = { householdId: string; go: (to: string) => void }
 
 const byName = (a: InventoryItemDto, b: InventoryItemDto) => a.name.localeCompare(b.name, 'ja')
 
@@ -33,12 +34,11 @@ function applyFormResult(data: InventoryResponse, result: ItemFormResult): Inven
 	return { ...data, items: known ? data.items.map((row) => (row.id === next.id ? next : row)) : [...data.items, next] }
 }
 
-export function Inventory({ go }: Props) {
+export function Inventory({ householdId, go }: Props) {
 	const [data, setData] = useState<InventoryResponse | null>(null)
 	const [failed, setFailed] = useState(false)
 	const [mode, setMode] = useState<Mode>({ kind: 'list' })
 	const [search, setSearch] = useState('')
-	const [categoryId, setCategoryId] = useState<string | null>(null)
 	const [sort, setSort] = useState<Sort>('name')
 	const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
 	const [notice, setNotice] = useState<string | null>(null)
@@ -46,6 +46,7 @@ export function Inventory({ go }: Props) {
 	const [zeroing, setZeroing] = useState(false)
 	const [listing, setListing] = useState(false)
 	const [info, setInfo] = useState<string | null>(null)
+	const [collapsed, toggleSection] = useCollapsed(`motteru:inventory-collapsed:${householdId}`)
 
 	const latestLoad = useRef(0)
 	const load = useCallback(() => {
@@ -65,22 +66,17 @@ export function Inventory({ go }: Props) {
 		load()
 	}, [load])
 
-	const visible = useMemo(() => {
+	const sections = useMemo(() => {
 		if (!data) return []
 		const query = search.trim().toLowerCase()
-		const order = new Map(data.categories.map((c) => [c.id, c.sortOrder]))
-		const matches = data.items.filter(
-			(item) => (!categoryId || item.categoryId === categoryId) && item.name.toLowerCase().includes(query),
-		)
-		const compare =
-			sort === 'name'
-				? byName
-				: sort === 'expiry'
-					? byExpiry
-					: (a: InventoryItemDto, b: InventoryItemDto) =>
-							(order.get(a.categoryId) ?? 0) - (order.get(b.categoryId) ?? 0) || byName(a, b)
-		return matches.sort(compare)
-	}, [data, search, categoryId, sort])
+		const matches = data.items
+			.filter((item) => item.name.toLowerCase().includes(query))
+			.sort(sort === 'name' ? byName : byExpiry)
+		return [...data.categories]
+			.sort((a, b) => a.sortOrder - b.sortOrder)
+			.map((category) => ({ category, items: matches.filter((item) => item.categoryId === category.id) }))
+			.filter((section) => section.items.length > 0)
+	}, [data, search, sort])
 
 	async function step(item: InventoryItemDto, direction: 'up' | 'down') {
 		setPending((current) => new Set(current).add(item.id))
@@ -144,6 +140,18 @@ export function Inventory({ go }: Props) {
 		})
 	}
 
+	function toggleAll(items: InventoryItemDto[], on: boolean) {
+		setSelect((current) => {
+			if (!current) return current
+			const selected = new Set(current.selected)
+			for (const item of items) {
+				if (on) selected.add(item.id)
+				else selected.delete(item.id)
+			}
+			return { selected, confirming: false }
+		})
+	}
+
 	if (failed) {
 		return (
 			<div className="card empty">
@@ -172,8 +180,9 @@ export function Inventory({ go }: Props) {
 		)
 	}
 
-	const categoryName = new Map(data.categories.map((c) => [c.id, c.name]))
 	const storeName = new Map(data.stores.map((s) => [s.id, s.name]))
+	const searching = search.trim() !== ''
+	const visible = sections.flatMap((section) => section.items)
 	const chosen = select ? visible.filter((item) => select.selected.has(item.id)) : []
 	const tooMany = chosen.length > MAX_CONSUME_LINES
 
@@ -194,22 +203,6 @@ export function Inventory({ go }: Props) {
 						＋ 追加
 					</button>
 				)}
-			</div>
-			<div className="chips" role="group" aria-label="カテゴリで絞り込む">
-				<button className="chip" type="button" aria-pressed={categoryId === null} onClick={() => setCategoryId(null)}>
-					すべて
-				</button>
-				{data.categories.map((c) => (
-					<button
-						key={c.id}
-						className="chip"
-						type="button"
-						aria-pressed={categoryId === c.id}
-						onClick={() => setCategoryId(c.id)}
-					>
-						{c.name}
-					</button>
-				))}
 			</div>
 			{select ? (
 				<div className="bar">
@@ -238,7 +231,6 @@ export function Inventory({ go }: Props) {
 							並び順{' '}
 							<select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
 								<option value="name">名前順</option>
-								<option value="category">カテゴリ順</option>
 								<option value="expiry">期限が近い順</option>
 							</select>
 						</label>
@@ -260,87 +252,121 @@ export function Inventory({ go }: Props) {
 					{data.items.length === 0 ? '品目がありません。「＋ 追加」から登録してください。' : '該当する品目がありません。'}
 				</div>
 			) : (
-				<ul className="card list items">
-					{visible.map((item) => {
-						const label = (
-							<>
-								<span className="item-name">{item.name}</span>
-								<span className="sub tags">
-									{categoryName.get(item.categoryId)}
-									{item.minQuantity !== null && <span className="pill">必需品</span>}
-									{item.nearestExpiresOn && <span className="pill">{monthDay(item.nearestExpiresOn)}まで</span>}
-									{item.usualStoreId && <span>{storeName.get(item.usualStoreId)}</span>}
-								</span>
-							</>
-						)
-						const count = (
-							<span className="cnt">
-								{item.quantity}
-								{item.unit}
-							</span>
-						)
-						if (select) {
-							const on = select.selected.has(item.id)
-							return (
-								<li key={item.id}>
-									<button
-										className={`row itemrow pick${on ? ' on' : ''}`}
-										type="button"
-										aria-pressed={on}
-										aria-label={`${item.name}を選択`}
-										onClick={() => toggle(item.id)}
-									>
-										<span className="ck">
-											<span className={`box${on ? ' on' : ''}`}>
-												{on && (
-													<svg className="chk" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-														<path d="M5 12l5 5 9-10" />
-													</svg>
-												)}
-											</span>
-										</span>
-										<span className="nm">{label}</span>
-										{count}
-									</button>
-								</li>
-							)
-						}
-						const busy = pending.has(item.id)
-						return (
-							<li key={item.id} className="row itemrow">
+				sections.map(({ category, items }) => {
+					const open = searching || !collapsed.has(category.id)
+					const allOn = select !== null && items.every((item) => select.selected.has(item.id))
+					return (
+						<section className="sec" key={category.id} aria-label={category.name}>
+							<h2>
 								<button
-									className="nm detail-link"
+									className="sec-toggle"
 									type="button"
-									aria-label={`${item.name}の詳細`}
-									onClick={() => go(`/inventory/${item.id}`)}
+									aria-expanded={open}
+									disabled={searching}
+									onClick={() => toggleSection(category.id)}
 								>
-									{label}
+									<span aria-hidden="true">{open ? '▼' : '▶'}</span>
+									<span>{category.name}</span>
 								</button>
-								<span className="step">
-									<button
-										className="sb"
-										type="button"
-										aria-label={`${item.name}を減らす`}
-										disabled={busy || item.quantity === 0}
-										onClick={() => step(item, 'down')}
-									>
-										<span>−</span>
-									</button>
-									{count}
-									<button
-										className="sb"
-										type="button"
-										aria-label={`${item.name}を増やす`}
-										disabled={busy}
-										onClick={() => step(item, 'up')}
-									>
-										<span>＋</span>
-									</button>
+								<span className="bar-actions">
+									<span>{items.length}品目</span>
+									{select && (
+										<button
+											className="lnk"
+											type="button"
+											aria-label={allOn ? `${category.name}の選択を外す` : `${category.name}をすべて選択`}
+											onClick={() => toggleAll(items, !allOn)}
+										>
+											{allOn ? '選択を外す' : 'すべて選択'}
+										</button>
+									)}
 								</span>
-							</li>
-						)
-					})}
-				</ul>
+							</h2>
+							{open && (
+								<ul className="card list items">
+									{items.map((item) => {
+										const label = (
+											<>
+												<span className="item-name">{item.name}</span>
+												<span className="sub tags">
+													{item.minQuantity !== null && <span className="pill">必需品</span>}
+													{item.nearestExpiresOn && <span className="pill">{monthDay(item.nearestExpiresOn)}まで</span>}
+													{item.usualStoreId && <span>{storeName.get(item.usualStoreId)}</span>}
+												</span>
+											</>
+										)
+										const count = (
+											<span className="cnt">
+												{item.quantity}
+												{item.unit}
+											</span>
+										)
+										if (select) {
+											const on = select.selected.has(item.id)
+											return (
+												<li key={item.id}>
+													<button
+														className={`row itemrow pick${on ? ' on' : ''}`}
+														type="button"
+														aria-pressed={on}
+														aria-label={`${item.name}を選択`}
+														onClick={() => toggle(item.id)}
+													>
+														<span className="ck">
+															<span className={`box${on ? ' on' : ''}`}>
+																{on && (
+																	<svg className="chk" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+																		<path d="M5 12l5 5 9-10" />
+																	</svg>
+																)}
+															</span>
+														</span>
+														<span className="nm">{label}</span>
+														{count}
+													</button>
+												</li>
+											)
+										}
+										const busy = pending.has(item.id)
+										return (
+											<li key={item.id} className="row itemrow">
+												<button
+													className="nm detail-link"
+													type="button"
+													aria-label={`${item.name}の詳細`}
+													onClick={() => go(`/inventory/${item.id}`)}
+												>
+													{label}
+												</button>
+												<span className="step">
+													<button
+														className="sb"
+														type="button"
+														aria-label={`${item.name}を減らす`}
+														disabled={busy || item.quantity === 0}
+														onClick={() => step(item, 'down')}
+													>
+														<span>−</span>
+													</button>
+													{count}
+													<button
+														className="sb"
+														type="button"
+														aria-label={`${item.name}を増やす`}
+														disabled={busy}
+														onClick={() => step(item, 'up')}
+													>
+														<span>＋</span>
+													</button>
+												</span>
+											</li>
+										)
+									})}
+								</ul>
+							)}
+						</section>
+					)
+				})
 			)}
 			{select && (
 				<div className="acts-bar">

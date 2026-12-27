@@ -4,8 +4,9 @@ import { addItem, secret, startHousehold, tabs } from './helpers'
 test.skip(!secret, 'E2E_LOGIN_SECRET is not set for this environment')
 
 const names = (page: Page) => page.locator('ul.items .item-name')
+const section = (page: Page, category: string) => page.getByRole('region', { name: category })
 
-test('create items, search, filter by category, sort by name, and keep the layout at 390px', async ({ page }) => {
+test('create items, search, group by category, sort by name, and keep the layout at 390px', async ({ page }) => {
 	await startHousehold(page, 'items')
 
 	await tabs(page).getByRole('link', { name: '設定' }).click()
@@ -30,15 +31,13 @@ test('create items, search, filter by category, sort by name, and keep the layou
 	await expect(names(page)).toHaveText(['醤油'])
 	await page.getByRole('searchbox', { name: '品目を探す' }).fill('')
 
-	await page.getByRole('button', { name: '調味料' }).click()
-	await expect(names(page)).toHaveCount(2)
-	await expect(page.getByText('2品目')).toBeVisible()
+	await expect(page.getByRole('region')).toHaveCount(2)
+	await expect(section(page, '調味料').locator('.item-name')).toHaveCount(2)
+	await expect(section(page, '調味料').getByText('2品目')).toBeVisible()
 
-	await page.getByRole('button', { name: 'すべて' }).click()
 	await page.getByLabel('並び順').selectOption('name')
-	const sorted = await names(page).allTextContents()
+	const sorted = await section(page, '調味料').locator('.item-name').allTextContents()
 	expect(sorted).toEqual([...sorted].sort((a, b) => a.localeCompare(b, 'ja')))
-	await page.getByLabel('並び順').selectOption('category')
 	expect(await names(page).first().textContent()).toBe('牛乳')
 
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -97,8 +96,8 @@ test('deleting a category asks where its items go, and deleting a store unsets i
 	await expect(page.getByText('日用品', { exact: true })).toHaveCount(0)
 
 	await tabs(page).getByRole('link', { name: '在庫' }).click()
-	const row = page.locator('ul.items li', { hasText: '洗剤' })
-	await expect(row).toContainText('調味料')
+	const row = section(page, '調味料').locator('ul.items li', { hasText: '洗剤' })
+	await expect(row).toBeVisible()
 	await expect(row).not.toContainText('ドラッグストアB')
 })
 
@@ -119,5 +118,49 @@ test('opening the inventory right after deleting a category waits for the delete
 	await page.getByRole('button', { name: '品目を移して削除' }).click()
 	await tabs(page).getByRole('link', { name: '在庫' }).click()
 
-	await expect(page.locator('ul.items li', { hasText: '洗剤' })).toContainText('調味料')
+	await expect(section(page, '調味料').locator('ul.items li', { hasText: '洗剤' })).toBeVisible()
+})
+
+test('category sections collapse, stay collapsed after a reload, open while searching, and bulk-select from the heading', async ({ page }) => {
+	await startHousehold(page, 'items-sections')
+	await tabs(page).getByRole('link', { name: '在庫' }).click()
+	await addItem(page, { name: '牛乳', category: '生鮮食品' })
+	await addItem(page, { name: '醤油', category: '調味料' })
+	await addItem(page, { name: 'みりん', category: '調味料' })
+	await expect(page.getByRole('region')).toHaveCount(2)
+
+	const seasoning = section(page, '調味料')
+	const toggle = seasoning.getByRole('button', { name: '調味料', exact: true })
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+	await toggle.click()
+	await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+	await expect(names(page)).toHaveText(['牛乳'])
+
+	await page.reload()
+	await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+	await expect(names(page)).toHaveText(['牛乳'])
+
+	const search = page.getByRole('searchbox', { name: '品目を探す' })
+	await search.fill('醤')
+	await expect(page.getByRole('region')).toHaveCount(1)
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+	await expect(names(page)).toHaveText(['醤油'])
+	await search.fill('')
+	await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+	await page.getByRole('button', { name: '選択', exact: true }).click()
+	await seasoning.getByRole('button', { name: '調味料をすべて選択' }).click()
+	await expect(page.getByText('2件を選択中')).toBeVisible()
+	await expect(names(page)).toHaveText(['牛乳'])
+	await seasoning.getByRole('button', { name: '調味料の選択を外す' }).click()
+	await expect(page.getByText('0件を選択中')).toBeVisible()
+	await page.locator('.bar').getByRole('button', { name: 'すべて選択', exact: true }).click()
+	await expect(page.getByText('3件を選択中')).toBeVisible()
+	await expect(seasoning.getByRole('button', { name: '調味料の選択を外す' })).toBeVisible()
+
+	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+	expect(overflow).toBeLessThanOrEqual(0)
+	for (const heading of await page.locator('.sec h2').all()) {
+		expect((await heading.boundingBox())?.height).toBeLessThanOrEqual(48)
+	}
 })
