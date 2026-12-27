@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ShoppingEntryDto, StoreDto } from '../../shared/api'
 import type { StoreId } from '../../shared/ids'
 import { groupByStore } from '../../shared/shopping'
+import { useCollapsed } from '../collapsed'
 import { ShoppingRow } from './ShoppingRow'
 import { StoreNameForm, StoreSheet } from './StoreSheet'
 
@@ -33,15 +34,6 @@ const dropKeyAt = (x: number, y: number): DropKey | null =>
 		.find((el) => el instanceof HTMLElement && el.dataset.drop !== undefined)
 		?.getAttribute('data-drop') as DropKey | undefined) ?? null
 
-function readCollapsed(storageKey: string): Set<string> {
-	try {
-		const parsed: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
-		return new Set(Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [])
-	} catch {
-		return new Set()
-	}
-}
-
 type Props = {
 	householdId: string
 	entries: readonly ShoppingEntryDto[]
@@ -54,8 +46,7 @@ type Props = {
 }
 
 export function StoreView({ householdId, entries, stores, pending, onCheck, onRemove, onMove, onAddStore }: Props) {
-	const storageKey = `motteru:shopping-collapsed:${householdId}`
-	const [collapsed, setCollapsed] = useState(() => readCollapsed(storageKey))
+	const [collapsed, toggle] = useCollapsed(`motteru:shopping-collapsed:${householdId}`)
 	const [ghost, setGhost] = useState<Ghost | null>(null)
 	const [sheetFor, setSheetFor] = useState<string | null>(null)
 	const [addingStore, setAddingStore] = useState(false)
@@ -76,17 +67,6 @@ export function StoreView({ householdId, entries, stores, pending, onCheck, onRe
 		})
 		return () => cancelAnimationFrame(frame)
 	}, [dragging])
-
-	function toggle(key: string) {
-		const next = new Set(collapsed)
-		if (!next.delete(key)) next.add(key)
-		setCollapsed(next)
-		try {
-			localStorage.setItem(storageKey, JSON.stringify([...next]))
-		} catch {
-			return
-		}
-	}
 
 	function pointerDown(e: React.PointerEvent<HTMLButtonElement>, entry: ShoppingEntryDto) {
 		if (e.pointerType === 'mouse' && e.button !== 0) return
