@@ -107,7 +107,7 @@ export function Shell({ user, household, onRenamed, onLoggedOut }: Props) {
 				{current.path === '/settings' ? (
 					<Settings user={user} household={household} onRenamed={onRenamed} onLoggedOut={onLoggedOut} />
 				) : current.path === '/inventory' ? (
-					<Inventory go={go} />
+					<Inventory householdId={household.id} go={go} />
 				) : current.path === '/' ? (
 					<Home go={go} onOpenInput={() => setInputOpen(true)} />
 				) : (
