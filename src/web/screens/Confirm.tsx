@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useReducer, useState } from 'react'
-import { type InventoryResponse, MAX_STOCK_QUANTITY, type StockError } from '../../shared/api'
-import { listQuantity } from '../../shared/stock'
+import { type InventoryResponse, MAX_STOCK_QUANTITY, type ShoppingResponse, type StockError } from '../../shared/api'
+import { listQuantity, todayInTokyo } from '../../shared/stock'
 import type { ProposalResponse } from '../../shared/proposalApi'
-import { applyProposal, fetchInventory } from '../api'
+import { applyProposal, fetchInventory, fetchShopping } from '../api'
 import { FAILED_MESSAGE, monthDay, stockErrorMessage } from '../format'
 import {
 	type Categories,
 	type Draft,
 	type DraftAction,
+	type DraftOrigin,
 	type DraftRow,
 	applyBlocker,
 	canInclude,
@@ -16,11 +17,13 @@ import {
 	expiryDate,
 	hasListRow,
 	isActive,
+	showsRestockedMark,
 	toApplyRequest,
 } from '../proposalDraft'
 
 type Props = {
 	proposal: ProposalResponse
+	origin: DraftOrigin
 	text: string
 	onBack: () => void
 	onCancel: () => void
@@ -33,10 +36,14 @@ type ItemInfo = {
 	quantity: number
 	minQuantity: number | null
 	onList: boolean
+	boughtRecently: boolean
 	storeName: string | null
 }
 
-type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; inventory: InventoryResponse; categories: Categories }
+type Load =
+	| { kind: 'loading' }
+	| { kind: 'failed' }
+	| { kind: 'ready'; inventory: InventoryResponse; shopping: ShoppingResponse; categories: Categories }
 
 // The server makes a new item with this unit; the proposal does not carry one.
 const NEW_ITEM_UNIT = '個'
@@ -53,8 +60,13 @@ const BLOCKER_MESSAGE = {
 	tooMany: '一度に反映できるのは100件までです。いくつか外してください。',
 } as const
 
-function itemInfos(inventory: InventoryResponse, proposal: ProposalResponse): ReadonlyMap<string, ItemInfo> {
+// リストの印は、案が指した品目だけでなく、当てはめ直しで選べる全品目に要るので、買い物リストから引く。
+// GET /api/shopping は、まだ買っていない項目と、BOUGHT_VISIBLE_HOURS 以内に買った項目を返す。
+function itemInfos(inventory: InventoryResponse, shopping: ShoppingResponse, proposal: ProposalResponse): ReadonlyMap<string, ItemInfo> {
 	const storeName = new Map(inventory.stores.map((store) => [store.id as string, store.name]))
+	const listed = (state: 'open' | 'bought') => new Set<string>(shopping.entries.filter((entry) => entry.state === state).map((entry) => entry.itemId))
+	const open = listed('open')
+	const bought = listed('bought')
 	const infos = new Map<string, ItemInfo>()
 	for (const item of inventory.items) {
 		infos.set(item.id, {
@@ -62,7 +74,8 @@ function itemInfos(inventory: InventoryResponse, proposal: ProposalResponse): Re
 			unit: item.unit,
 			quantity: item.quantity,
 			minQuantity: item.minQuantity,
-			onList: false,
+			onList: open.has(item.id),
+			boughtRecently: bought.has(item.id),
 			storeName: (item.usualStoreId && storeName.get(item.usualStoreId)) || null,
 		})
 	}
@@ -73,7 +86,8 @@ function itemInfos(inventory: InventoryResponse, proposal: ProposalResponse): Re
 			unit: known?.unit ?? '',
 			quantity: item.quantity,
 			minQuantity: item.minQuantity,
-			onList: item.onList,
+			onList: open.has(item.id),
+			boughtRecently: bought.has(item.id),
 			storeName: item.usualStoreName,
 		})
 	}
@@ -102,18 +116,18 @@ function Icon({ path }: { path: string }) {
 	)
 }
 
-export function Confirm({ proposal, text, onBack, onCancel, onApplied }: Props) {
+export function Confirm({ proposal, origin, text, onBack, onCancel, onApplied }: Props) {
 	const [load, setLoad] = useState<Load>({ kind: 'loading' })
 	const [attempt, setAttempt] = useState(0)
 
 	useEffect(() => {
 		let live = true
 		setLoad({ kind: 'loading' })
-		fetchInventory().then(
-			(inventory) => {
+		Promise.all([fetchInventory(), fetchShopping()]).then(
+			([inventory, shopping]) => {
 				if (!live) return
 				const [first, ...rest] = inventory.categories
-				setLoad(first ? { kind: 'ready', inventory, categories: [first, ...rest] } : { kind: 'failed' })
+				setLoad(first ? { kind: 'ready', inventory, shopping, categories: [first, ...rest] } : { kind: 'failed' })
 			},
 			() => live && setLoad({ kind: 'failed' }),
 		)
@@ -133,9 +147,9 @@ export function Confirm({ proposal, text, onBack, onCancel, onApplied }: Props) 
 					</button>
 					<h1>この内容で反映しますか？</h1>
 				</header>
-				<p className="src">入力：「{text}」</p>
+				<p className="src">{origin.kind === 'receipt' ? 'レシートの写真から' : `入力：「${text}」`}</p>
 				{load.kind === 'ready' ? (
-					<Review proposal={proposal} inventory={load.inventory} categories={load.categories} onCancel={onCancel} onApplied={onApplied} />
+					<Review proposal={proposal} origin={origin} inventory={load.inventory} shopping={load.shopping} categories={load.categories} onCancel={onCancel} onApplied={onApplied} />
 				) : (
 					<>
 						<main className="cf-body">
@@ -164,24 +178,27 @@ export function Confirm({ proposal, text, onBack, onCancel, onApplied }: Props) 
 
 type ReviewProps = {
 	proposal: ProposalResponse
+	origin: DraftOrigin
 	inventory: InventoryResponse
+	shopping: ShoppingResponse
 	categories: Categories
 	onCancel: () => void
 	onApplied: () => void
 }
 
-function Review({ proposal, inventory, categories, onCancel, onApplied }: ReviewProps) {
-	const [draft, dispatch] = useReducer(draftReducer, undefined, () => draftFromProposal(proposal, categories))
+function Review({ proposal, origin, inventory, shopping, categories, onCancel, onApplied }: ReviewProps) {
+	const [draft, dispatch] = useReducer(draftReducer, undefined, () => draftFromProposal(proposal, categories, origin))
 	const [requestId] = useState(() => crypto.randomUUID())
 	const [editing, setEditing] = useState<string | null>(null)
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string | null>(null)
-	const infos = useMemo(() => itemInfos(inventory, proposal), [inventory, proposal])
+	const infos = useMemo(() => itemInfos(inventory, shopping, proposal), [inventory, shopping, proposal])
 	const sortedItems = useMemo(
 		() => [...inventory.items].sort((a, b) => a.name.localeCompare(b.name, 'ja')),
 		[inventory.items],
 	)
 
+	const today = todayInTokyo(new Date())
 	const count = draft.rows.filter(isActive).length
 	const blocker = applyBlocker(draft)
 	const blockerMessage = blocker && BLOCKER_MESSAGE[blocker]
@@ -208,6 +225,20 @@ function Review({ proposal, inventory, categories, onCancel, onApplied }: Review
 					</p>
 				)}
 				{blockerMessage && <p className="info">{blockerMessage}</p>}
+				{draft.origin.kind === 'receipt' && (
+					<div className="card field purchase-date">
+						<label htmlFor="purchased-on">購入日</label>
+						<input
+							id="purchased-on"
+							type="date"
+							value={draft.origin.purchasedOn ?? ''}
+							max={today}
+							disabled={busy}
+							onChange={(e) => dispatch({ type: 'purchasedOn', date: e.target.value, today })}
+						/>
+						<span className="sub">レシートに印字された日付です。読み取れなかったときは、今日になります</span>
+					</div>
+				)}
 				{draft.rows.length === 0 && <div className="card empty">反映できる内容が見つかりませんでした。</div>}
 				{SECTIONS.map(({ kind, title }) => {
 					const rows = draft.rows.filter((row) => row.kind === kind)
@@ -316,6 +347,7 @@ function ConfirmRow({ row, draft, dispatch, infos, items, categories, open, busy
 		info?.minQuantity != null &&
 		!info.onList &&
 		!hasListRow(draft, row.item)
+	const restocked = showsRestockedMark(row, info?.boughtRecently ?? false)
 	const showBoughtNote = row.included && row.kind === 'restock' && row.item.kind === 'existing' && info?.onList
 
 	const mapTarget = row.item.kind === 'new' ? 'new' : row.item.itemId
@@ -328,6 +360,7 @@ function ConfirmRow({ row, draft, dispatch, infos, items, categories, open, busy
 					<span className="nmt">
 						{name}
 						{row.item.kind === 'new' && <span className="newb">新しい品目</span>}
+						{restocked && <span className="restocked">補充済み</span>}
 					</span>
 					{sub}
 				</span>
@@ -345,6 +378,7 @@ function ConfirmRow({ row, draft, dispatch, infos, items, categories, open, busy
 					</button>
 				)}
 			</div>
+			{restocked && <div className="note">買い物リストで補充済みです。二重に補充しないなら外してください</div>}
 			{showBoughtNote && <div className="note">買い物リストの「{name}」を買ったにします</div>}
 			{showListNote && (
 				<div className="note">

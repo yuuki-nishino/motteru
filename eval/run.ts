@@ -152,7 +152,7 @@ async function runReceipts(model: Model, cases: Dataset['receipts'], run: RunRes
 			continue
 		}
 		const { raw, record } = await attempt(model, 'receipt', c.name, receiptPrompt(dataset.master, c.today ?? today), image ?? undefined)
-		const score: ReceiptScore = scoreReceipt(c.expected, raw)
+		const score: ReceiptScore = scoreReceipt(c.expected, raw, c.purchasedOn)
 		run.receipt.push(score)
 		run.calls.push(record)
 		if (record.ok && (score.matched < score.expected || score.matched < score.precisionBase)) {

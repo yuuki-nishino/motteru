@@ -18,7 +18,7 @@ export const loadMaster = (db: Db, scope: HouseholdScope): Promise<MasterRow[]> 
 		.where(and(eq(item.householdId, scope.householdId), isNull(item.archivedAt)))
 		.orderBy(asc(category.sortOrder), asc(item.name), asc(item.id))
 
-// 案が指す品目の今の状態を、1回のクエリで読む。
+// 案が指す品目の今の状態を、1回のクエリで読む。リストの印は確認画面が買い物リストから引く。
 export const loadProposalItems = (db: Db, scope: HouseholdScope, ids: readonly ItemId[]): Promise<ProposalItemDto[]> =>
 	ids.length === 0
 		? Promise.resolve([])
@@ -29,7 +29,6 @@ export const loadProposalItems = (db: Db, scope: HouseholdScope, ids: readonly I
 					quantity: sql<number>`COALESCE((SELECT SUM(open_lot.remaining) FROM lot AS open_lot WHERE open_lot.household_id = item.household_id AND open_lot.item_id = item.id AND open_lot.remaining > 0), 0)`.mapWith(Number),
 					minQuantity: item.minQuantity,
 					usualStoreName: sql<string | null>`${store.name}`.as('usual_store_name'),
-					onList: sql<boolean>`EXISTS (SELECT 1 FROM shopping_list_entry AS listed WHERE listed.household_id = item.household_id AND listed.item_id = item.id AND listed.state = 'open')`.mapWith(Boolean),
 				})
 				.from(item)
 				.leftJoin(store, and(eq(store.householdId, item.householdId), eq(store.id, item.usualStoreId)))

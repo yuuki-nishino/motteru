@@ -229,6 +229,15 @@ span.chk-btn { cursor: default; }
 .examples { display: flex; flex-direction: column; gap: 6px; }
 .examples span { font-size: 13px; color: #5E5D58; background: #F6F5F2; border-radius: 10px; padding: 8px 12px; }
 .sheet .actions .btn { min-height: 52px; font-size: 15px; }
+.sheet-tools { display: flex; align-items: center; gap: 4px; }
+.receipt-open {
+	display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid #1F6F5C;
+	border-radius: 18px; background: #fff; color: #1F6F5C; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.receipt-open[aria-expanded="true"] { background: #EEF5F2; }
+.receipt-open:disabled { opacity: 0.5; cursor: default; }
+.receipt-pick { display: flex; gap: 8px; margin-top: -8px; }
+.receipt-pick .btn { flex: 1; gap: 6px; min-height: 52px; font-size: 15px; }
 .progress { display: flex; align-items: center; gap: 8px; }
 .tawrap { position: relative; display: flex; }
 .ta textarea { box-sizing: border-box; padding-bottom: 60px; }
@@ -274,6 +283,8 @@ span.chk-btn { cursor: default; }
 .ai, .newb { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-left: 4px; white-space: nowrap; }
 .ai { color: #1D4E89; background: #E3EEF9; }
 .newb { color: #8A3D00; background: #FDEBD8; }
+.restocked { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-left: 4px; white-space: nowrap; color: #1F6F5C; background: #DDEBE6; }
+.purchase-date { gap: 6px; }
 .ib {
 	flex: none; min-width: 40px; height: 44px; padding: 0 4px; border: 0; background: transparent; border-radius: 10px;
 	display: flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; font-size: 13px;

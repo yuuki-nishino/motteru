@@ -6,7 +6,7 @@ import { createHouseholdRoute, getHouseholdRoute, renameHouseholdRoute } from '.
 import { acceptInvitationRoute, createInvitationRoute, revokeInvitationRoute } from './invitations'
 import { archiveItemRoute, changeItemStoreRoute, createItemRoute, getExpiryEstimateRoute, getInventoryRoute, getItemRoute, updateItemRoute } from './items'
 import { getMe } from './me'
-import { aiUsageRoute, applyProposalRoute, textProposalRoute } from './proposals'
+import { aiUsageRoute, applyProposalRoute, receiptProposalRoute, textProposalRoute } from './proposals'
 import type { RouteDef } from './route'
 import { addToShoppingRoute, checkShoppingRoute, getShoppingRoute, removeFromShoppingRoute } from './shopping'
 import { adjustLotRoute, consumeRoute, restockRoute } from './stock'
@@ -169,6 +169,13 @@ export const routes: readonly RouteDef[] = [
 		denial: 'caller-scoped',
 		denialBody: () => ({ text: '牛乳を買った' }),
 		handler: textProposalRoute,
+	},
+	{
+		method: 'POST',
+		path: '/api/proposals/receipt',
+		access: 'household',
+		denial: 'caller-scoped',
+		handler: receiptProposalRoute,
 	},
 	{
 		method: 'POST',

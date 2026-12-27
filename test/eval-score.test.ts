@@ -9,6 +9,7 @@ import {
 	receiptPrecision,
 	receiptRecall,
 	scoreExpiry,
+	receiptDateAccuracy,
 	scoreReceipt,
 	scoreText,
 	spread,
@@ -166,6 +167,16 @@ describe('receipt scoring', () => {
 		const score = scoreReceipt(wanted, respondLines([line(milk, 1), line(egg, 2)]))
 		expect(receiptRecall([score])).toBe(1)
 		expect(receiptPrecision([score])).toBe(1)
+	})
+
+	it('the purchase date counts only where the case names one, and a misread or missing date is wrong', () => {
+		const day = '2026-12-23' as LocalDate
+		const read = scoreReceipt(wanted, JSON.stringify({ purchasedOn: day, lines: [] }), day)
+		const misread = scoreReceipt(wanted, JSON.stringify({ purchasedOn: '2026-12-28', lines: [] }), day)
+		const missing = scoreReceipt(wanted, respondLines([]), day)
+		const unscored = scoreReceipt(wanted, JSON.stringify({ purchasedOn: day, lines: [] }))
+		expect(receiptDateAccuracy([read, misread, missing, unscored])).toBeCloseTo(1 / 3)
+		expect(receiptDateAccuracy([unscored])).toBeNull()
 	})
 
 	it('a duplicated line costs precision, not recall', () => {

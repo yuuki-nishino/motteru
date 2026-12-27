@@ -48,11 +48,12 @@ type ProposalItem = {
 	quantity: number          // 今の個数
 	minQuantity: number | null
 	usualStoreName: string | null
-	onList: boolean           // open なリスト項目があるか
 }
 ```
 
-確認画面は、これで「使い切り（1本 → 0本）」「必需品です。リストにも入れますか？」「買い物リストの『卵』を買ったにします」「ドラッグストアB」を出す。当てはめ直すときの品目の一覧は、既存の `GET /api/inventory` を使う。
+確認画面は、これで「使い切り（1本 → 0本）」「必需品です。リストにも入れますか？」「ドラッグストアB」を出す。当てはめ直すときの品目の一覧は、既存の `GET /api/inventory` を使う。
+
+リストの印（「買い物リストの『卵』を買ったにします」と「補充済み」）は、案ではなく `GET /api/shopping` から引く。当てはめ直しで案が指していない品目を選んでも印が出るように（PR11 のレビューで見つかった。それまでは `ProposalItem.onList` を使っていて、当てはめ直すと印が消えていた）。
 
 ## 反映
 
@@ -128,7 +129,7 @@ type ShelfLife = { kind: 'unknown' } | { kind: 'none' } | { kind: 'days'; days: 
 
 ## 画面
 
-- どの画面からも開ける入力シート。ホームの入力欄（PR5 で `disabled` にしていたもの）と、画面の右下の ＋ から開く。レシートとマイクのボタンは、PR10 と PR11 まで出さない。
+- どの画面からも開ける入力シート。ホームの入力欄（PR5 で `disabled` にしていたもの）と、画面の右下の ＋ から開く。マイクのボタンは PR10、「レシートで登録」は PR11（[receipt.md](receipt.md)）で足した。
 - 確認画面は、補充・消費・リスト追加の区画に分け、新しい品目には「新しい品目」の印とカテゴリの選択を出す。1件ずつ、個数の −／＋、期限の日付、外す、当てはめ直す（品目の一覧か「新しい品目のまま」）ができる。
 - 必需品（`minQuantity` がある）の使い切りには「買い物リストにも入れますか？ 入れる」を出し、押すとリスト追加を1件足す。
 - 反映が成功したらシートを閉じ、今の画面を読み直す。失敗したら確認画面のまま理由を出す。
@@ -147,3 +148,10 @@ type ShelfLife = { kind: 'unknown' } | { kind: 'none' } | { kind: 'days'; days: 
 - リスト追加の個数が `null` のとき、`listQuantity` に渡す個数は反映後の個数（反映前 − 消費 + 補充）。使い切った必需品なら最低数がそのまま入る。上限は 999。
 - 同じ `requestId` の再送は、イベントがあるかどうかを最初の読み取りと同じ batch で確かめ、あれば何も書かずに今の個数を返す（`duplicate`）。同時に同じ `requestId` が来て一意制約に負けたときも同じ。再送の応答は、操作が指した品目（新しい品目は名前で引く）の今の個数。
 - `GET /api/ai-usage` は世帯ごとに、月初（Asia/Tokyo）以降の `kind` を問わない合計。期限の推定（`expiry`）の呼び出しも入る。
+
+## レシートで変わったこと（PR11）
+
+- 文章とレシートは `src/server/ai/propose.ts` の `propose` を共有する。マスタを読む、AI を呼ぶ、`ai_usage` を書く、応答を読む、マスタにない既存 ID を断る、案が指す品目を読む、までが同じ。違いは `kind`、プロンプト、応答の読み方、案が指す品目の取り出し方。
+- 確認画面は `GET /api/inventory` と `GET /api/shopping` を並べて読む。`open` の項目がある品目は「リストにある」、`bought` の項目（`GET /api/shopping` は `BOUGHT_VISIBLE_HOURS` 以内のものだけ返す）がある品目は「補充済み」。
+- 反映は、補充のロットの購入日を `planApply` の中で決める（`receipt` なら `purchasedOn ?? 今日`、`text` なら今日）。今日より後の `purchasedOn` は、ルートが 400 `invalid_request` にする。
+- 詳しくは [receipt.md](receipt.md)。

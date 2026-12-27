@@ -107,6 +107,8 @@ export function planApply(
 		return id
 	}
 
+	// 補充のロットの購入日。レシートは印字の日付（なければ今日）、文章は今日。
+	const purchasedOn = input.source === 'receipt' ? (input.purchasedOn ?? today) : today
 	const itemIds = new Set<ItemId>()
 	const restocks: Plan['restocks'] = []
 	const planned = new Map<LotId, Plan['restocks'][number]>()
@@ -121,11 +123,11 @@ export function planApply(
 		itemIds.add(itemId)
 		if (op.kind === 'restock') {
 			const lotId = makeId.lot()
-			const restocked = { itemId, lotId, quantity: op.quantity, consumed: 0, expiresOn: op.expiresOn, purchasedOn: today }
+			const restocked = { itemId, lotId, quantity: op.quantity, consumed: 0, expiresOn: op.expiresOn, purchasedOn }
 			restocks.push(restocked)
-			if (op.expiresOn) shelfLives.set(itemId, shelfLifeBetween(today, op.expiresOn))
+			if (op.expiresOn) shelfLives.set(itemId, shelfLifeBetween(purchasedOn, op.expiresOn))
 			planned.set(lotId, restocked)
-			current.lots.push({ id: lotId, remaining: op.quantity, expiresOn: op.expiresOn, purchasedOn: today, createdAt: at })
+			current.lots.push({ id: lotId, remaining: op.quantity, expiresOn: op.expiresOn, purchasedOn, createdAt: at })
 		} else if (op.kind === 'consume') {
 			const allocation =
 				'all' in op.amount
