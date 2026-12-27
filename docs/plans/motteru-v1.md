@@ -84,26 +84,28 @@ PR1 で作り、以後の PR が使う。
 
 **目的**。Google でログインし、世帯を作り、公開 URL で動く。ADR 0001 の判断が正しいかを、ここで確かめる。
 
-- [ ] 依存：なし
-- [ ] 触るファイル：`package.json`、`vite.config.ts`、`wrangler.jsonc`、`tsconfig.json`、`drizzle.config.ts`、`src/shared/`（ID と日付の型）、`src/server/index.ts`、`src/server/auth/`、`src/server/db/schema.ts`（user、identity、session、household、membership、category）、`src/server/db/repo/`、`src/server/commands/createHousehold.ts`、`src/server/routes/`、`src/web/`（ログイン、世帯名の入力、空のタブ4つ）、`migrations/0001_*.sql`、`e2e/`、`scripts/probe.ts`、`.github/workflows/ci.yml`、`docs/developer/setup.md`
-- [ ] 作るもの：OIDC（Authorization Code と PKCE）、ID トークンの検証、User と Identity の作成、D1 のセッション、`createHousehold`（初期カテゴリ4件つき）、`HouseholdScope` を受け取るリポジトリ、ステージングと本番のデプロイ、上の「検証の共通の仕組み」
-- [ ] 見える結果：公開 URL を開くと Google ログインが出る。初めてなら世帯名を入れ、下のタブ4つがある空のホームが出る。2回目は直接ホームが出る
+- [x] 依存：なし
+- [x] 触るファイル：`package.json`、`vite.config.ts`、`wrangler.jsonc`、`tsconfig.json`、`drizzle.config.ts`、`src/shared/`（ID と日付の型）、`src/server/index.ts`、`src/server/auth/`、`src/server/db/schema.ts`（user、identity、session、household、membership、category）、`src/server/db/repo/`、`src/server/commands/createHousehold.ts`、`src/server/routes/`、`src/web/`（ログイン、世帯名の入力、空のタブ4つ）、`migrations/0001_*.sql`、`e2e/`、`scripts/probe.ts`、`.github/workflows/ci.yml`、`docs/developer/setup.md`
+- [x] 作るもの：OIDC（Authorization Code と PKCE）、ID トークンの検証、User と Identity の作成、D1 のセッション、`createHousehold`（初期カテゴリ4件つき）、`HouseholdScope` を受け取るリポジトリ、ステージングと本番のデプロイ、上の「検証の共通の仕組み」
+- [x] 見える結果：公開 URL を開くと Google ログインが出る。初めてなら世帯名を入れ、下のタブ4つがある空のホームが出る。2回目は直接ホームが出る
 
 受け入れ条件
 
-- [ ] 同じ Google アカウントで2回ログインしても、User と Identity は1つずつ
-- [ ] ログインしていないと、`/api/*` は 401 を返す
-- [ ] 世帯のないユーザーは、世帯名の入力画面に移る
-- [ ] 本番の Worker で `/api/test/login` が 404 を返す
+- [x] 同じ Google アカウントで2回ログインしても、User と Identity は1つずつ
+- [x] ログインしていないと、`/api/*` は 401 を返す
+- [x] 世帯のないユーザーは、世帯名の入力画面に移る
+- [x] 本番の Worker で `/api/test/login` が 404 を返す
 
 検証
 
-- [ ] 単体：ID トークンの検証（署名、`aud`、`iss`、期限が違うものを拒否する）。Identity の upsert が冪等であること
-- [ ] 単体：拒否テストの生成の仕組み（PR1 の時点の対象は `GET /api/household`）
-- [ ] ライブ：ステージングで Playwright（390px）。テスト用ログイン → 世帯名を入れる → ホームが出る。本番ではログイン画面と、Google への遷移の URL（`client_id`、`code_challenge`、`redirect_uri`）を確かめる
-- [ ] ライブ：私の iPhone の Safari で、本番に Google ログインして世帯を作る。家族の Android の Chrome でもログインまで通す
-- [ ] 性能：`GET /api/me` の p95（probe、日本の回線から）。基準は初回なのでなし。500ms を超えたら落とす。ログインのコールバックの CPU 時間（`wrangler tail`）。10ms を超えたら落とす
-- [ ] ADR 0001 の「PR1 で確かめること」4項目の結果を PR に書く。1つでも外れたら、PR2 に進む前に ADR を見直す
+- [x] 単体：ID トークンの検証（署名、`aud`、`iss`、期限が違うものを拒否する）。Identity の upsert が冪等であること
+- [x] 単体：拒否テストの生成の仕組み（PR1 の時点の対象は `GET /api/household`）
+- [x] ライブ：ステージングで Playwright（390px）。テスト用ログイン → 世帯名を入れる → ホームが出る。本番ではログイン画面と、Google への遷移の URL（`client_id`、`code_challenge`、`redirect_uri`）を確かめる
+- [x] ライブ：私の iPhone の Safari で、本番に Google ログインして世帯を作る。~~家族の Android の Chrome でもログインまで通す~~ **やめた（2026-12-01）**。Android の端末がない。iPhone の Safari は本番で通った（PR #7）
+- [x] 性能：`GET /api/me` の p95（probe、日本の回線から）。基準は初回なのでなし。500ms を超えたら落とす。ログインのコールバックの CPU 時間（`wrangler tail`）。10ms を超えたら落とす
+  - `GET /api/me` の p95 は 145ms（ステージング、日本の Mac から）。コールバックの CPU 時間は、起動時のウォームアップ（ADR 0003）のあとで 7、6、8、7ms。前は 5〜19ms だった
+- [x] ADR 0001 の「PR1 で確かめること」4項目の結果を PR に書く。1つでも外れたら、PR2 に進む前に ADR を見直す
+  - PR #7 に表で書いた。Android の Chrome は端末がないので通していない。ユーザーが合格とした。自前の OIDC とセッションのコードは163行
 
 ## PR2. 招待リンクで参加、メンバー一覧、ログアウト、世帯名の変更
 
@@ -111,25 +113,26 @@ PR1 で作り、以後の PR が使う。
 
 **目的**。家族が招待リンクで同じ世帯に入れる。
 
-- [ ] 依存：PR1
-- [ ] 触るファイル：`src/server/db/schema.ts`（invitation）、`src/server/commands/createInvitation.ts`、`src/server/commands/acceptInvitation.ts`、`src/server/commands/renameHousehold.ts`、`src/server/routes/invitations.ts`、`src/web/screens/Settings.tsx`（世帯名、メンバーと招待、ログアウト）、`src/web/screens/Invite.tsx`、`migrations/`、`e2e/invite.spec.ts`
-- [ ] 作るもの：招待の作成（7日、1回だけ）、リンクを開く → ログイン → 参加、設定のメンバー一覧、ログアウト、設定で世帯名を変える（`renameHousehold`）
-- [ ] 見える結果：設定で「メンバーを招待」を押すと共有シートが出る。受け取った人がリンクを開いてログインすると、同じ世帯のホームが出る
+- [x] 依存：PR1
+- [x] 触るファイル：`src/server/db/schema.ts`（invitation）、`src/server/commands/createInvitation.ts`、`src/server/commands/acceptInvitation.ts`、`src/server/commands/renameHousehold.ts`、`src/server/routes/invitations.ts`、`src/web/screens/Settings.tsx`（世帯名、メンバーと招待、ログアウト）、`src/web/screens/Invite.tsx`、`migrations/`、`e2e/invite.spec.ts`
+- [x] 作るもの：招待の作成（7日、1回だけ）、リンクを開く → ログイン → 参加、設定のメンバー一覧、ログアウト、設定で世帯名を変える（`renameHousehold`）
+- [x] 見える結果：設定で「メンバーを招待」を押すと共有シートが出る。受け取った人がリンクを開いてログインすると、同じ世帯のホームが出る
 
 受け入れ条件
 
-- [ ] 期限切れ、使用済み、取り消し済みのリンクは、参加できない理由を出す
-- [ ] すでに別の世帯に入っている人は参加できない（I6）
-- [ ] 招待トークンは DB にハッシュだけを置く
-- [ ] 世帯のメンバーなら誰でも世帯名を変えられる。空の名前は受け付けない
+- [x] 期限切れ、使用済み、取り消し済みのリンクは、参加できない理由を出す
+- [x] すでに別の世帯に入っている人は参加できない（I6）
+- [x] 招待トークンは DB にハッシュだけを置く
+- [x] 世帯のメンバーなら誰でも世帯名を変えられる。空の名前は受け付けない
 
 検証
 
-- [ ] 単体：招待の状態ごとの受け入れ可否。2回受けても Membership は1つ
-- [ ] 単体：拒否テスト。別の世帯の招待を取り消せないこと（生成されたテストに招待のルートが加わる）。世帯名の変更は自分の世帯だけに効くこと
-- [ ] ライブ：ステージングで Playwright（390px）。ユーザー A が招待を作る → ユーザー B がリンクを開いてログイン → B の設定に A と B が出る。期限を過ぎたリンクではエラーが出る
+- [x] 単体：招待の状態ごとの受け入れ可否。2回受けても Membership は1つ
+- [x] 単体：拒否テスト。別の世帯の招待を取り消せないこと（生成されたテストに招待のルートが加わる）。世帯名の変更は自分の世帯だけに効くこと
+- [x] ライブ：ステージングで Playwright（390px）。ユーザー A が招待を作る → ユーザー B がリンクを開いてログイン → B の設定に A と B が出る。期限を過ぎたリンクではエラーが出る
 - [ ] ライブ：私の招待で、家族が自分のスマホから本番の世帯に入る
-- [ ] 性能：`POST /api/invitations/:token/accept` の p95。PR1 の `GET /api/me` の基準に 200ms を足した値を超えたら落とす
+- [x] 性能：`POST /api/invitations/:token/accept` の p95。PR1 の `GET /api/me` の基準に 200ms を足した値を超えたら落とす
+  - 3回測って p95 は 231、244、234ms。基準は 143 + 200 = 343ms（PR #8）
 
 ## PR3. カテゴリ・店・品目の手入力と在庫一覧
 
@@ -137,23 +140,25 @@ PR1 で作り、以後の PR が使う。
 
 **目的**。品目を手で登録・編集でき、在庫一覧で検索・絞り込み・並び替えができる。個数はまだ全部0。
 
-- [ ] 依存：PR1
-- [ ] 触るファイル：`src/server/db/schema.ts`（store、item）、`src/server/commands/`（品目、カテゴリ、店）、`src/server/routes/items.ts`、`src/server/routes/categories.ts`、`src/server/routes/stores.ts`、`src/web/screens/Inventory.tsx`、`src/web/screens/ItemForm.tsx`、`src/web/screens/Settings.tsx`（カテゴリと店）、`migrations/`、`e2e/items.spec.ts`
-- [ ] 作るもの：カテゴリと店の追加・名前の変更・削除、品目の作成・編集・アーカイブ（名前、単位、カテゴリ、最低数、普段買う店）、在庫一覧（検索、カテゴリで絞り込み、名前順、カテゴリ順）
-- [ ] 見える結果：品目を作ると在庫一覧に出る。カテゴリのチップで絞り込める
+- [x] 依存：PR1
+- [x] 触るファイル：`src/server/db/schema.ts`（store、item）、`src/server/commands/`（品目、カテゴリ、店）、`src/server/routes/items.ts`、`src/server/routes/categories.ts`、`src/server/routes/stores.ts`、`src/web/screens/Inventory.tsx`、`src/web/screens/ItemForm.tsx`、`src/web/screens/Settings.tsx`（カテゴリと店）、`migrations/`、`e2e/items.spec.ts`
+- [x] 作るもの：カテゴリと店の追加・名前の変更・削除、品目の作成・編集・アーカイブ（名前、単位、カテゴリ、最低数、普段買う店）、在庫一覧（検索、カテゴリで絞り込み、名前順、カテゴリ順）
+- [x] 見える結果：品目を作ると在庫一覧に出る。カテゴリのチップで絞り込める
 
 受け入れ条件
 
-- [ ] カテゴリを消すときは、品目の移し先を選ばせる。店を消すと、その店の品目は「店未設定」になる
-- [ ] 最低数を空にすると、必需品の印が消える
-- [ ] `item.barcode` の列と部分一意インデックスがある（画面には出さない）
+- [x] カテゴリを消すときは、品目の移し先を選ばせる。店を消すと、その店の品目は「店未設定」になる
+- [x] 最低数を空にすると、必需品の印が消える
+- [x] `item.barcode` の列と部分一意インデックスがある（画面には出さない）
 
 検証
 
-- [ ] 単体：`deleteCategory` と `deleteStore` の後始末。複合外部キーで、別の世帯のカテゴリを品目に設定できないこと
-- [ ] 単体：拒否テスト（品目、カテゴリ、店のルートが加わる）
-- [ ] ライブ：ステージングで Playwright（390px）。品目を3つ作る → 検索で1つに絞る → 「調味料」で絞り込む → 名前順に並ぶ。行が 390px で折り返して崩れないこと
-- [ ] 性能：品目200件の世帯で `GET /api/inventory` の p95 と D1 の読み取り行数。p95 が 500ms、読み取りが 1,000行を超えたら落とす
+- [x] 単体：`deleteCategory` と `deleteStore` の後始末。複合外部キーで、別の世帯のカテゴリを品目に設定できないこと
+- [x] 単体：拒否テスト（品目、カテゴリ、店のルートが加わる）
+- [x] ライブ：ステージングで Playwright（390px）。品目を3つ作る → 検索で1つに絞る → 「調味料」で絞り込む → 名前順に並ぶ。行が 390px で折り返して崩れないこと
+  - PR3 ではローカルだけで流した。ステージングでは PR8（#14）と PR10（#19）の E2E の全件で通った
+- [x] 性能：品目200件の世帯で `GET /api/inventory` の p95 と D1 の読み取り行数。p95 が 500ms、読み取りが 1,000行を超えたら落とす
+  - PR3 ではローカルで測った。p95 25ms、読み取りは最大215行。ステージングでは PR4 で、ロット500件つきで p95 193ms、716行（PR #10）
 
 ## PR4. 在庫ロットと増減
 
@@ -161,25 +166,26 @@ PR1 で作り、以後の PR が使う。
 
 **目的**。＋／− で個数を変えられ、− は期限が近いロットから減る。この PR のあと、家で手入力で使い始める。
 
-- [ ] 依存：PR3
-- [ ] 触るファイル：`src/shared/stock.ts`（`allocateConsumption`）、`src/server/db/schema.ts`（lot、stock_event、stock_event_line）、`src/server/commands/restock.ts`、`src/server/commands/consume.ts`、`src/server/commands/adjustLot.ts`、`src/server/routes/stock.ts`、`src/web/screens/Inventory.tsx`（＋／−、期限が近い順、複数選択の「数を0にする」）、`src/web/screens/ItemDetail.tsx`、`scripts/check-ledger.ts`、`migrations/`、`e2e/stock.spec.ts`
-- [ ] 作るもの：`restock`、`consume`、`adjustLot`、品目の詳細（合計、ロットごとの購入日・個数・期限、使い切った）、在庫一覧の ＋／− と期限が近い順、複数選択と「数を0にする」
-- [ ] 見える結果：牛乳を期限違いで2回補充し、− を押すと、詳細で期限が近いほうの個数が減っている
+- [x] 依存：PR3
+- [x] 触るファイル：`src/shared/stock.ts`（`allocateConsumption`）、`src/server/db/schema.ts`（lot、stock_event、stock_event_line）、`src/server/commands/restock.ts`、`src/server/commands/consume.ts`、`src/server/commands/adjustLot.ts`、`src/server/routes/stock.ts`、`src/web/screens/Inventory.tsx`（＋／−、期限が近い順、複数選択の「数を0にする」）、`src/web/screens/ItemDetail.tsx`、`scripts/check-ledger.ts`、`migrations/`、`e2e/stock.spec.ts`
+- [x] 作るもの：`restock`、`consume`、`adjustLot`、品目の詳細（合計、ロットごとの購入日・個数・期限、使い切った）、在庫一覧の ＋／− と期限が近い順、複数選択と「数を0にする」
+- [x] 見える結果：牛乳を期限違いで2回補充し、− を押すと、詳細で期限が近いほうの個数が減っている
 
 受け入れ条件
 
-- [ ] 個数が0の品目では − を押せない。サーバーも `insufficient_stock` を返す
-- [ ] 同じ `requestId` を2回送っても1回分だけ反映する（I4）
-- [ ] すべての増減で、イベントがロットの変更と同じ batch に入る（I3）
+- [x] 個数が0の品目では − を押せない。サーバーも `insufficient_stock` を返す
+- [x] 同じ `requestId` を2回送っても1回分だけ反映する（I4）
+- [x] すべての増減で、イベントがロットの変更と同じ batch に入る（I3）
 
 検証
 
-- [ ] 単体（property-based test、fast-check）：任意のロットの並びと消費の個数について、(1) 減らした合計が消費の個数と等しい、(2) どのロットも負にならない、(3) 期限がより遅いロットが減っているなら、それより早いロットは0になっている、(4) 合計を超える消費は拒否される
-- [ ] 単体：D1 のローカル（miniflare）で、同じ品目に − を10本同時に送る。残りが5なら、5本が成功し5本が `insufficient_stock` になり、`remaining` は0で止まる
-- [ ] 単体：拒否テスト（増減とロットのルートが加わる）
-- [ ] ライブ：ステージングで Playwright（390px）。補充を2回 → − → 詳細で期限の近いロットが減っている。複数選択で3品目を選ぶ → 「数を0にする」 → 3品目が0。最後に `scripts/check-ledger.ts` をステージングに流して、ずれが0件
+- [x] 単体（property-based test、fast-check）：任意のロットの並びと消費の個数について、(1) 減らした合計が消費の個数と等しい、(2) どのロットも負にならない、(3) 期限がより遅いロットが減っているなら、それより早いロットは0になっている、(4) 合計を超える消費は拒否される
+- [x] 単体：D1 のローカル（miniflare）で、同じ品目に − を10本同時に送る。残りが5なら、5本が成功し5本が `insufficient_stock` になり、`remaining` は0で止まる
+- [x] 単体：拒否テスト（増減とロットのルートが加わる）
+- [x] ライブ：ステージングで Playwright（390px）。補充を2回 → − → 詳細で期限の近いロットが減っている。複数選択で3品目を選ぶ → 「数を0にする」 → 3品目が0。最後に `scripts/check-ledger.ts` をステージングに流して、ずれが0件
 - [ ] ライブ：私が自宅の在庫を20品目以上入れて、1日使う
-- [ ] 性能：品目200件、ロット500件で `GET /api/inventory` の p95 と読み取り行数。基準は PR3 の値。p95 が基準より 200ms 以上遅いか、読み取りが 2,000行を超えたら落とす。`POST /api/stock/consume` の p95 が 500ms を超えたら落とす
+- [x] 性能：品目200件、ロット500件で `GET /api/inventory` の p95 と読み取り行数。基準は PR3 の値。p95 が基準より 200ms 以上遅いか、読み取りが 2,000行を超えたら落とす。`POST /api/stock/consume` の p95 が 500ms を超えたら落とす
+  - ステージングで `GET /api/inventory` が p95 193ms、716行。`POST /api/stock/consume` が p95 320ms。PR3 の値をステージングで測っていなかったので、200ms の差は比べていない（PR #10、ADR 0004）
 
 ## PR5. ホーム
 
@@ -235,7 +241,7 @@ PR1 で作り、以後の PR が使う。
 **目的**。画面をつなぐ前に、モデル、名寄せ、期限の推定のやり方を、実物のデータの精度と費用で決める。画面は変えない。
 
 - [x] 依存：PR1（`src/shared` の型を使う）
-- [ ] 触るファイル：`eval/`（スクリプト、プロンプト、採点）、`eval/data/text/*.jsonl`、`eval/data/receipts/`（リポジトリが公開なので、品目マスタ・文例・レシート・評価のレポートの本物は `.gitignore`。コミットするのは example だけ）、`eval/reports/`、`src/shared/proposal.ts`（案の zod スキーマ）、`docs/adr/0008-ai-models.md`（D2 を決めたあと）
+- [x] 触るファイル：`eval/`（スクリプト、プロンプト、採点）、`eval/data/text/*.jsonl`、`eval/data/receipts/`（リポジトリが公開なので、品目マスタ・文例・レシート・評価のレポートの本物は `.gitignore`。コミットするのは example だけ）、`eval/reports/`、`src/shared/proposal.ts`（案の zod スキーマ）、`docs/adr/0008-ai-models.md`（D2 を決めたあと）
 - [x] 作るもの（文章の分。レシートと期限の正解データは下の「進め方」のとおり後に回した）：
   - 文例50文と、それぞれの期待する案（補充・消費・リスト追加・新しい品目）。AI が下書きし、私が実際に書く言い回しに直す。AI の書いた文だけだと、整った文に寄って正解率が高く出るため。実際は、AI の下書き50文をプロンプトの調整に使い、私が書いた11文を調整に使わない確かめ用にした
   - 実物のレシート20枚の写真と、期待する品目・個数。ネットのレシートや合成した画像は使わない（他人の写真の権利と、日本の店の品名の略し方を測れないため）。PR11 の前までに集め、まず5〜10枚で流す
@@ -265,27 +271,29 @@ PR1 で作り、以後の PR が使う。
 
 **目的**。文章を入力すると補充・消費・リスト追加の案が出て、確認画面で直してから反映できる。
 
-- [ ] 依存：PR6、PR7、D2
-- [ ] 触るファイル：`src/server/ai/`（PR7 で決めたモデルの呼び出し、名寄せ、期限の推定）、`src/server/db/schema.ts`（ai_usage、期限の目安日数を使うならその列）、`src/server/routes/proposals.ts`、`src/server/commands/applyProposal.ts`、`src/web/screens/InputSheet.tsx`、`src/web/screens/Confirm.tsx`、`src/web/screens/ShoppingCheck.tsx`（期限の初期値）、`src/web/App.tsx`（どの画面からも開く ＋ ボタン）、`migrations/`、`e2e/proposal.spec.ts`
-- [ ] 作るもの：入力シート、`POST /api/proposals/text`、確認画面（補充・消費・リスト追加・新しい品目に分ける、1件ずつ直す・外す・当てはめ直す、必需品の使い切りに「リストにも入れますか？」）、`applyProposal`、AI の利用記録、設定に今月の AI の費用
-- [ ] 見える結果：モックの文「牛乳2本と卵、ヨーグルトを買った。醤油を使い切った。洗剤を買い物リストに入れておいて」で、モックの確認画面と同じ5件が出る。反映すると在庫とリストが変わる
+- [x] 依存：PR6、PR7、D2
+- [x] 触るファイル：`src/server/ai/`（PR7 で決めたモデルの呼び出し、名寄せ、期限の推定）、`src/server/db/schema.ts`（ai_usage、期限の目安日数を使うならその列）、`src/server/routes/proposals.ts`、`src/server/commands/applyProposal.ts`、`src/web/screens/InputSheet.tsx`、`src/web/screens/Confirm.tsx`、`src/web/screens/ShoppingCheck.tsx`（期限の初期値）、`src/web/App.tsx`（どの画面からも開く ＋ ボタン）、`migrations/`、`e2e/proposal.spec.ts`
+- [x] 作るもの：入力シート、`POST /api/proposals/text`、確認画面（補充・消費・リスト追加・新しい品目に分ける、1件ずつ直す・外す・当てはめ直す、必需品の使い切りに「リストにも入れますか？」）、`applyProposal`、AI の利用記録、設定に今月の AI の費用
+- [x] 見える結果：モックの文「牛乳2本と卵、ヨーグルトを買った。醤油を使い切った。洗剤を買い物リストに入れておいて」で、モックの確認画面と同じ5件が出る。反映すると在庫とリストが変わる
 
 受け入れ条件
 
-- [ ] 確認画面を通さずに在庫が変わる道がない
-- [ ] AI の応答は zod で解析する。形が合わない応答は「案を作れませんでした」と出し、在庫を変えない
-- [ ] `applyProposal` は全部反映するか、何も反映しないか
-- [ ] AI を呼ぶたびに AiUsage が1行増える。入力の文章は保存しない
+- [x] 確認画面を通さずに在庫が変わる道がない
+- [x] AI の応答は zod で解析する。形が合わない応答は「案を作れませんでした」と出し、在庫を変えない
+  - 文言は PR10 で「読み取れませんでした。…」に変えた（PR #19）
+- [x] `applyProposal` は全部反映するか、何も反映しないか
+- [x] AI を呼ぶたびに AiUsage が1行増える。入力の文章は保存しない
 
 検証
 
-- [ ] 単体：`applyProposal` を property-based test で。任意の案について、反映のあとに I1 と I3 が成り立つ
-- [ ] 単体：AI の呼び出しは、記録した応答で置き換えてテストする
-- [ ] 単体：拒否テスト（案と反映のルートが加わる。別の世帯の品目 ID を案に入れると 404）
-- [ ] ライブ：ステージングで Playwright（390px）。AI は記録した応答に差し替えて、入力 → 確認画面で1件外す → 1件の個数を直す → 反映 → 在庫とリストが直したとおりに変わっている
+- [x] 単体：`applyProposal` を property-based test で。任意の案について、反映のあとに I1 と I3 が成り立つ
+- [x] 単体：AI の呼び出しは、記録した応答で置き換えてテストする
+- [x] 単体：拒否テスト（案と反映のルートが加わる。別の世帯の品目 ID を案に入れると 404）
+- [x] ライブ：ステージングで Playwright（390px）。AI は記録した応答に差し替えて、入力 → 確認画面で1件外す → 1件の個数を直す → 反映 → 在庫とリストが直したとおりに変わっている
 - [x] ~~ライブ：本番で、私が文例を10文入れて、確認画面で直した件数を数える~~ **やめた（2026-12-18）**。「残りが少ないことはリストに追加」の決まりは、本番と同じプロンプトの eval で自分の11文を使って確かめた。案は必ず確認画面を通るので、件数を一度数えるより、使っていて外れた文を評価の文例に足して直すほうを取る
 - [x] ~~期限の推定：買った日とパッケージの期限を10品目ほど記録し、±2日に入る率を測る~~ **やめた（2026-12-18）**。品目ごとに期限の日数を覚えるようにしたので、AI の推定を使うのは各品目の最初の1回だけになった。外れても、その1回を直す手間で済む
-- [ ] 評価の数字：PR7 のスクリプトを本番と同じプロンプトで流し直し、D2 の合格ラインを下回っていないこと
+- [x] 評価の数字：PR7 のスクリプトを本番と同じプロンプトで流し直し、D2 の合格ラインを下回っていないこと
+  - PR #15 で流し直した。`gpt-6-luna` の2回で、操作の正解率 95.8%（下書き54文と自分の11文）
 - [ ] 性能：`POST /api/proposals/text` の p95（AI の待ち時間を含む）。Worker の CPU 時間は、本番でエラー（1102）が出ないことを基準にする（2026-12-17 にユーザーが決めた。10ms を超えたら落とす、は外す）。新しい isolate の最初のリクエストの CPU 時間は、起動時のウォームアップで下げた（ステージングで cold の中央値、`proposals/text` 14.5 → 6.5ms、`proposals/apply` 13 → 9ms、`home` 12.5 → 4.5ms。`inventory` は 5.5 → 7ms で改善なし。10ms を超えた回は96回のうち31回から10回。[ADR 0009](../adr/0009-warm-everyday-routes.md)）。測るのは `npm run cold-cpu`
 
 ## PR9. 音声を文字にするやり方の評価
@@ -294,21 +302,23 @@ PR1 で作り、以後の PR が使う。
 
 **目的**。ブラウザの音声認識と AI の文字起こしを、iPhone の Safari で比べて、やり方を決める。
 
-- [ ] 依存：PR1
-- [ ] 触るファイル：`src/web/screens/lab/VoiceLab.tsx`（ステージングだけに出す試験の画面）、`src/server/routes/lab.ts`（ステージングだけ。AI の文字起こしを呼ぶ）、`eval/voice/`（読み上げる20文と採点）、`eval/reports/`、`docs/adr/0010-voice-input.md`
-- [ ] 作るもの：20文を読み上げて、両方のやり方で文字にし、文字の誤り率（CER）を出す画面とスクリプト
-- [ ] 見える結果：端末とやり方ごとの CER、文字になるまでの時間、1分あたりの費用の表
+- [x] 依存：PR1
+- [x] 触るファイル：`src/web/screens/lab/VoiceLab.tsx`（ステージングだけに出す試験の画面）、`src/server/routes/lab.ts`（ステージングだけ。AI の文字起こしを呼ぶ）、`eval/voice/`（読み上げる20文と採点）、`eval/reports/`、`docs/adr/0010-voice-input.md`
+  - 試験の画面、lab のルート、`eval/voice/` は PR10 で消した
+- [x] 作るもの：20文を読み上げて、両方のやり方で文字にし、文字の誤り率（CER）を出す画面とスクリプト
+- [x] 見える結果：端末とやり方ごとの CER、文字になるまでの時間、1分あたりの費用の表
 
 受け入れ条件
 
-- [ ] iPhone の Safari で、ブラウザの音声認識と AI の文字起こしのそれぞれが、動くか動かないかを書く。動かないやり方は理由を書く
+- [x] iPhone の Safari で、ブラウザの音声認識と AI の文字起こしのそれぞれが、動くか動かないかを書く。動かないやり方は理由を書く
 - [x] ~~Android の Chrome でも、動くか動かないかを書く~~ **やめた（2026-12-18）**。Android の端末が手元にない。PR10 の Android の確認も同じ理由で、そのときに決める
-- [ ] ネイティブ化（Capacitor）でブラウザの音声認識が使えるかの見込みを、ADR 0010 に書く
+- [x] ネイティブ化（Capacitor）でブラウザの音声認識が使えるかの見込みを、ADR 0010 に書く
 
 検証
 
-- [ ] 評価の数字：やり方ごと（iPhone の Safari だけ）の CER、p95 の時間、1分あたりの費用、月の費用の見積もり（1日5回、1回10秒の前提）
-- [ ] ライブ：私が iPhone で、ステージングの試験の画面から20文を読み上げる
+- [x] 評価の数字：やり方ごと（iPhone の Safari だけ）の CER、p95 の時間、1分あたりの費用、月の費用の見積もり（1日5回、1回10秒の前提）
+  - ブラウザの音声認識は CER 3.6%、p95 0.06秒、月0円。AI の文字起こしは CER 2.3%、p95 1.85秒、月17円（ADR 0010）
+- [x] ライブ：私が iPhone で、ステージングの試験の画面から20文を読み上げる
 - [x] ~~ライブ：家族が Android で、同じ20文を読み上げる~~ **やめた（2026-12-18）**。Android の端末がない
 - [x] 結果を私に渡して止まる。やり方を決めたら ADR 0010 を書いてマージする（2026-12-21、ブラウザの音声認識に決めた）
 
@@ -318,20 +328,22 @@ PR1 で作り、以後の PR が使う。
 
 **目的**。話した内容が入力欄に文字で入り、PR8 と同じように案を作れる。
 
-- [ ] 依存：PR8、PR9
-- [ ] 触るファイル：`src/web/screens/InputSheet.tsx`（マイクのボタン）、`src/web/voice/`、`src/web/screens/lab/` と `src/server/routes/lab.ts` を消す、`e2e/voice.spec.ts`（ブラウザの音声認識に決めたので、`src/server/routes/proposals.ts` と `src/server/ai/` は触らない）
-- [ ] 作るもの：マイクのボタン、話している間の表示、文字を入力欄に入れる、マイクの許可を断られたときの表示
-- [ ] 見える結果：マイクを押して「卵使い切った」と話すと、入力欄にその文字が入る。直して「案を作る」を押せる
+- [x] 依存：PR8、PR9
+- [x] 触るファイル：`src/web/screens/InputSheet.tsx`（マイクのボタン）、`src/web/voice/`、`src/web/screens/lab/` と `src/server/routes/lab.ts` を消す、`e2e/voice.spec.ts`（ブラウザの音声認識に決めたので、`src/server/routes/proposals.ts` と `src/server/ai/` は触らない）
+- [x] 作るもの：マイクのボタン、話している間の表示、文字を入力欄に入れる、マイクの許可を断られたときの表示
+- [x] 見える結果：マイクを押して「卵使い切った」と話すと、入力欄にその文字が入る。直して「案を作る」を押せる
+  - ボタンの名前は「AIに伝える」にした（PR #19）
 
 受け入れ条件
 
-- [ ] 文字にしたあと、自動で案を作らない。ユーザーが直してから押す
-- [ ] 音声認識が使えないブラウザでは、マイクのボタンを出さない
+- [x] 文字にしたあと、自動で案を作らない。ユーザーが直してから押す
+- [x] 音声認識が使えないブラウザでは、マイクのボタンを出さない
 
 検証
 
-- [ ] 単体：音声の部分を差し替えて、文字が入力欄に入り、自動で送られないこと
-- [ ] ライブ：ステージングで Playwright（390px）。ブラウザの音声認識に決めたので、認識の結果を差し替えて確かめる（Chromium の偽のマイクは使わない）
+- [x] 単体：音声の部分を差し替えて、文字が入力欄に入り、自動で送られないこと
+  - 単体は `test/voice-mic.test.ts` で、文字が入力欄に渡るところまで。自動で送らないことは `e2e/voice.spec.ts` で確かめた
+- [x] ライブ：ステージングで Playwright（390px）。ブラウザの音声認識に決めたので、認識の結果を差し替えて確かめる（Chromium の偽のマイクは使わない）
 - [ ] ライブ：私の iPhone の Safari で、本番で話して反映まで通す
 - [x] ~~ライブ：家族の Android の Chrome で、本番で話して反映まで通す~~ **やめた（2026-12-21）**。Android の端末がない
 - [x] ~~性能：AI の文字起こしを選んだ場合は、10秒の音声で、文字が入るまでの p95~~ **対象外**。ブラウザの音声認識に決めたので、AI の文字起こしの呼び出しはない（ADR 0010）
